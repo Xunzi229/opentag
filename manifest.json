@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "OpenTag · 智能书签管理",
+  "version": "1.6.0",
+  "description": "用 AI 或本地规则整理浏览器书签，按分类和标签搜索、批量编辑、查重与恢复。",
+  "permissions": ["bookmarks", "storage", "favicon", "alarms"],
+  "optional_permissions": ["tabs"],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+  "icons": {"16": "assets/16.png", "48": "assets/48.png", "128": "assets/128.png"},
+  "action": {"default_title": "打开 OpenTag"},
+  "commands": {
+    "quick-search": {
+      "suggested_key": {"default": "Ctrl+Shift+F", "mac": "MacCtrl+Shift+F"},
+      "description": "快捷搜索书签"
+    }
+  },
+  "background": {"service_worker": "background.js"}
+}

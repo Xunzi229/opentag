@@ -1,0 +1,343 @@
+function aiSettings() {
+  const local = !config.remote;
+  const automatic = config.autoTag || 'local';
+  const form = show('AI 设置', `
+    <div class="segments" id="settings-tabs">
+      <button type="button" class="active" aria-pressed="true" aria-controls="connection">${icon('settings',16)}连接与模式</button>
+      <button type="button" aria-pressed="false" aria-controls="prompt-options">${icon('sparkles',16)}打标提示词</button>
+      <button type="button" aria-pressed="false" aria-controls="automatic">${icon('tags',16)}自动打标</button>
+    </div>
+    <div id="connection" class="stack">
+    <div class="mode-options">
+      <label><input type="radio" name="engine" value="local" ${local ? 'checked' : ''}>本地规则 · 离线打标，无需密钥</label>
+      <label><input type="radio" name="engine" value="remote" ${local ? '' : 'checked'}>AI 模型 · Chat Completions 兼容接口</label>
+    </div>
+    <div class="stack" id="remote" ${local ? 'hidden' : ''}>
+      ${input('API 地址（含版本路径）','endpoint',config.endpoint,'placeholder="https://api.example.com/v1" autocomplete="off"')}
+      ${input('模型名称','model',config.model,'placeholder="输入服务商提供的模型 ID" autocomplete="off"')}
+      ${input('API Key','key',config.key,'type="password" placeholder="本地服务无密钥时可留空" autocomplete="off"')}
+      <p class="muted">支持完整接口地址，或自动追加 /chat/completions。密钥以明文保存在${Store.native ? '本机扩展存储' : '当前演示会话'}中，不会同步。请只使用可信服务。切换本地规则并保存会移除密钥。</p>
+      <div class="inline">${action('test','测试连接','link-2')}<span id="test-status" class="muted"></span></div>
+    </div>
+    <p class="hint" id="privacy"></p>
+    </div>
+    <div id="prompt-options" class="stack" hidden>
+      <div class="inline"><label for="prompt" class="grow">默认打标提示词</label><button type="button" class="tool accent" id="reset-prompt">${icon('rotate-ccw',15)}恢复默认</button></div>
+      <textarea class="field prompt-text" id="prompt" name="prompt" rows="10" maxlength="4000" placeholder="留空使用默认提示词">${esc(config.prompt || AI.defaultPrompt)}</textarea>
+      <p class="muted">可指定关注的领域、标签粒度、语言和命名习惯。输出格式由插件处理，无需编写 JSON。请勿在提示词里填写密钥或隐私信息。</p>
+      ${check('允许 AI 建议新分类','allowNewCategories',config.allowNewCategories !== false)}
+      <p class="hint">标签始终可以自由生成。关闭此选项只限制分类。手动打标需预览确认，后台 AI 打标会直接创建允许的新分类。提示词只在 AI 模型模式生效。</p>
+    </div>
+    <div id="automatic" class="stack" hidden>
+      <label>新增书签时<select class="field" name="autoTag" ${Store.native ? '' : 'disabled'}>
+        ${option('local','本地规则 · 离线自动打标（默认）',automatic)}
+        ${option('remote','AI 模型 · 使用已配置的模型和提示词',automatic)}
+        ${option('off','关闭 · 仅手动打标',automatic)}
+      </select></label>
+      <p class="hint" id="auto-info" aria-live="polite"></p>
+      <p class="muted">仅处理在浏览器或 OpenTag 中新增的无标签网页书签。后台直接写入标签、补全分类，不弹预览，不移动书签。使用 AI 时还会为空白备注生成简介。无需保持管理页打开。</p>
+      <p class="muted" id="auto-status"></p>
+    </div>`, {
+    label: '保存设置', wide:true,
+    async submit(values, fields, signal) {
+      const settings = readSettings(values);
+      if (settings.autoTag === 'remote') await AI.authorize(settings);
+      else if (settings.remote) AI.endpoint(settings);
+      if (signal.aborted) return;
+      await Store.settings(settings);
+      modal.close();
+      await refresh();
+      notify('AI 设置已保存');
+    }
+  });
+  function update() {
+    const remote = form.elements.engine.value === 'remote';
+    const auto = form.elements.autoTag;
+    auto.querySelector('[value=remote]').disabled = !remote;
+    if (!remote && auto.value === 'remote') auto.value = 'local';
+    const hints = {
+      local: '根据标题、域名和所在文件夹提取标签，不上传数据。' + (remote ? '' : '如需后台使用 AI，请先在「连接与模式」选择 AI 模型。'),
+      remote: '保存后，插件会自动将新书签的标题、域名、分类名称和提示词发送给所选模型，可能产生费用。浏览器同步的书签也可能触发打标。',
+      off: '新增书签将保留你填写的内容，不再触发后台打标。'
+    };
+    $('#auto-info').textContent = Store.native ? hints[auto.value] : '演示页面无法监听浏览器书签。请在扩展中设置后台打标。';
+    $('#remote').hidden = !remote;
+    $('#privacy').textContent = remote ? '测试会发送提示词和示例数据。打标时发送提示词、书签标题、域名和分类名称，不发送完整网址、文件夹、备注或页面内容。' : '按标题、域名和文件夹提取关键词，不调用 AI，也不发送任何书签信息。';
+    $('#test-status').textContent = '';
+  }
+  form.oninput = update;
+  const tabs = $$('#settings-tabs button');
+  for (const tab of tabs) tab.onclick = async () => {
+    for (const choice of tabs) {
+      const active = choice === tab;
+      choice.classList.toggle('active',active);
+      choice.setAttribute('aria-pressed',String(active));
+      document.getElementById(choice.getAttribute('aria-controls')).hidden = !active;
+    }
+    $('.modal-body').scrollTop = 0;
+    if (Store.native && !$('#automatic').hidden) {
+      const status = $('#auto-status');
+      const {lastAutoTag} = await chrome.storage.local.get('lastAutoTag');
+      status.textContent = lastAutoTag ? `最近一次 · ${new Date(lastAutoTag.time).toLocaleString('zh-CN')} · ${lastAutoTag.message}` : '暂无后台打标记录';
+    }
+  };
+  $('#reset-prompt').onclick = () => {
+    form.elements.prompt.value = AI.defaultPrompt;
+    update();
+    form.elements.prompt.focus();
+  };
+  form.elements.endpoint.addEventListener('input', () => {
+    const reset = form.elements.autoTag.value === 'remote';
+    if (reset) form.elements.autoTag.value = 'local';
+    if (reset || form.elements.key.value) notify(reset ? '接口已更改，密钥已清空，自动打标已切换为本地规则' : '接口地址已更改，请重新填写对应的密钥');
+    form.elements.key.value = '';
+  });
+  update();
+}
+
+function readSettings(values) {
+  const remote = values.engine === 'remote';
+  return { remote, endpoint:values.endpoint.trim(), model:values.model.trim(), key:remote ? values.key.trim() : '',
+    autoTag:values.autoTag === 'off' ? 'off' : remote && values.autoTag === 'remote' ? 'remote' : 'local',
+    prompt:values.prompt.trim() || AI.defaultPrompt, allowNewCategories:!!values.allowNewCategories };
+}
+
+async function testConnection(value, button) {
+  const form = button.form;
+  const settings = readSettings(Object.fromEntries(new FormData(form)));
+  const signal = controller.signal;
+  const status = $('#test-status');
+  status.textContent = '连接中…';
+  $('#error').textContent = '';
+  button.disabled = true;
+  try {
+    await AI.authorize(settings);
+    await AI.suggest(settings,[{ title:'示例网站',host:'example.com' }],['示例分类'],signal);
+    status.textContent = '连接成功，模型返回格式正确';
+  } catch (error) {
+    status.textContent = '';
+    if (!signal.aborted) report(error);
+  } finally { button.disabled = false; }
+}
+
+function startTagging(value, button, item) {
+  const items = item ? [item] : selected.size ? selectedItems() : visible;
+  if (!items.length) return notify('当前没有可打标的书签');
+  const settings = {...config};
+  const hasPending = items.some(record => !record.tags.length);
+  const remote = settings.remote;
+  const engine = remote ? `AI 模型 · ${settings.model}` : '本地规则 · 离线运行';
+  const explanation = remote ? `将分批发送提示词、标题、域名和分类名称至 ${esc(AI.endpoint(settings).origin)}。可能产生模型调用费用。` : '尚未启用 AI 模型。当前按关键词匹配，可在 AI 设置中连接模型。';
+  const form = show('AI 智能打标', `
+    <div class="inline"><strong class="grow">${esc(engine)}</strong>${action('settings','AI 设置','settings','tool accent')}</div>
+    <p class="hint">${explanation} 本次结果需预览确认后才会写入。</p>
+    ${state.folderId ? `<div class="muted">当前位置：${esc(locationName())}</div>` : ''}
+    ${items.length > 1 ? `<label>按书签位置缩小范围${folderInput}</label>` : folderLine(items[0])}
+    <label>打标范围<select name="scope" class="field"></select></label>
+    ${remote ? `<label>本次补充要求（可选）<textarea class="field" name="extraPrompt" rows="2" maxlength="1000" placeholder="例如：区分研发、测试和生产环境，保留项目英文名。"></textarea></label>
+      <p class="muted">仅本次生效。${settings.allowNewCategories === false ? '只用已有分类' : '可建议新分类'}，标签自由生成。长期偏好可在「AI 设置 → 打标提示词」修改。</p>` : ''}
+    ${check('追加标签（取消勾选将替换原标签）','keepTags',true)}
+    ${check('保留已有分类，只为未分类书签分配分类','keepCategory',true)}
+    ${remote ? check('为没有备注的书签生成简介','notes',true) : ''}`, {
+    label: remote ? '开始 AI 打标' : '开始本地打标',
+    async submit(values, fields, signal) {
+      const matches = Core.folderMatcher(values.folderQuery || '');
+      const targets = items.filter(record => matches(record.folder) && (values.scope !== 'pending' || !record.tags.length));
+      if (!targets.length) throw new Error('此位置没有符合当前打标范围的书签');
+      if (remote) await AI.authorize(settings);
+      if (signal.aborted) return;
+      await runTagging(targets, {...settings,extraPrompt:values.extraPrompt}, values);
+    }
+  });
+  const scope = form.elements.scope;
+  function updateRange(matches) {
+    const filtered = items.filter(record => matches(record.folder));
+    const pending = filtered.filter(record => !record.tags.length).length;
+    const current = scope.value || (hasPending ? 'pending' : 'all');
+    const allowPending = hasPending && items.some(record => record.tags.length);
+    scope.innerHTML = (allowPending ? option('pending',`仅待打标 · ${pending} 个`,current) : '') +
+      option('all',`${selected.size || item ? '已选择' : '当前结果'} · ${filtered.length} 个`,current);
+  }
+  if (items.length > 1) bindFolderSearch(form,updateRange);
+  else updateRange(() => true);
+}
+
+async function runTagging(items, settings, options) {
+  show('正在生成标签', '<p id="progress"></p><progress value="0"></progress><p class="muted">请保持管理页打开。取消后不会修改书签。</p>', {extra: '<span></span>', cancel:'取消任务'});
+  const signal = controller.signal;
+  const proposals = [];
+  const existing = [...library.categories];
+  const names = new Set(existing);
+  const preferredTag = Core.tagSpelling(library.items);
+  const size = settings.remote ? 8 : 100;
+  let warning = '';
+  for (let offset = 0; offset < items.length; offset += size) {
+    if (signal.aborted) return;
+    const batch = items.slice(offset, offset + size);
+    $('#progress').textContent = `已处理 ${offset} / ${items.length} 个书签`;
+    $('progress').value = offset / items.length;
+    try {
+      const answers = settings.remote ? await AI.suggest(settings,batch,[...names],signal) : batch.map(item => Core.localSuggestion(item,existing));
+      batch.forEach((item, index) => {
+        const answer = answers[index];
+        const category = (options.keepCategory && item.category) || answer.category || item.category;
+        if (category) names.add(category);
+        proposals.push({ item, tags: Core.mergeTags(options.keepTags ? item.tags : [], answer.tags.map(preferredTag)),
+          category, hasSuggestion: answer.tags.length > 0,
+          note: options.notes && !item.note ? answer.note : '' });
+      });
+    } catch (error) {
+      if (signal.aborted) return;
+      warning = error.message;
+      break;
+    }
+    await new Promise(resolve => setTimeout(resolve, 0));
+  }
+  if (signal.aborted) return;
+  if (!proposals.length) return show('打标失败',`<p class="hint">${esc(warning)}。书签未修改。</p>`,{extra:action('settings','AI 设置','settings')});
+  preview(proposals, warning, existing);
+}
+
+function preview(proposals, warning, existing) {
+  const names = new Set([...existing, ...proposals.map(entry => entry.category).filter(Boolean)]);
+  const known = new Map(existing.map(name => [Core.nameKey(name),name]));
+  const body = `${warning ? `<p class="hint">后续批次未完成：${esc(warning)}。仅显示成功的结果。</p>` : ''}
+    <p class="hint">左侧可选已有分类或输入新名称，留空为未分类。右侧标签用逗号分隔。只有勾选并应用的结果才会创建新分类。</p>
+    <datalist id="preview-categories">${[...names].map(name => `<option value="${esc(name)}"></option>`).join('')}</datalist>
+    <div class="preview-tools">${folderInput}<div class="inline">${check('全选当前结果','toggle',true)}<span class="grow"></span><span class="muted" id="preview-count" aria-live="polite"></span></div></div>
+    ${proposals.map(({item,tags,category,note,hasSuggestion}, index) => `<div class="preview stack" data-index="${index}">
+      <div class="row">${check('','apply',hasSuggestion)}${siteIcon(item)}${details(item)}<span class="new-category" hidden>新分类</span></div>
+      ${folderLine(item)}
+      ${hasSuggestion ? '' : '<span class="muted">未提取到可靠标签，默认跳过。可手动补充后勾选。</span>'}
+      <div class="row"><input aria-label="分类" class="field" name="category" list="preview-categories" maxlength="40" placeholder="未分类" value="${esc(category)}">
+        <textarea aria-label="标签" class="field" rows="1" name="tags" placeholder="输入标签，用逗号分隔">${esc(tags.join('，'))}</textarea></div>
+      ${note ? `<input class="field" name="note" aria-label="简介" value="${esc(note)}">` : ''}</div>`).join('')}`;
+  const form = show(`打标预览 · ${proposals.length} 个书签`,body, {
+    label: '应用所选', wide: true,
+    async submit() {
+      const edits = chosenRows().map(row => {
+        const {item} = proposals[row.dataset.index];
+        const tags = Core.tags(row.querySelector('[name=tags]').value);
+        if (!tags.length) throw new Error('请为勾选的书签填写标签');
+        const category = row.querySelector('[name=category]').value.trim();
+        if (category && !existing.includes(category) && (!Core.validName(category) || category === '未分类')) {
+          throw new Error('分类名最多 40 字，不能以 # 开头或包含分隔符。设为未分类时请清空名称。');
+        }
+        const note = row.querySelector('[name=note]')?.value.trim();
+        return {item, values:{tags, category, ...(note && {note})}};
+      });
+      if (!edits.length) throw new Error('请至少选择一个书签');
+      await Store.change(async data => {
+        const latest = await Store.load(data);
+        const byId = new Map(latest.items.map(item => [item.id,item]));
+        const available = new Map(data.categories.map(name => [Core.nameKey(name),name]));
+        for (const {item, values} of edits) {
+          const current = byId.get(item.id);
+          const key = Core.nameKey(values.category);
+          if (current?.url !== item.url || current.parentId !== item.parentId || current.folder !== item.folder || current.title !== item.title || current.note !== item.note || current.category !== item.category || JSON.stringify(current.tags) !== JSON.stringify(item.tags) || (known.has(key) && !available.has(key))) {
+            throw new Error('部分书签或分类已变化，请重新打标');
+          }
+          if (values.category && !available.has(key)) {
+            data.categories.push(values.category);
+            available.set(key,values.category);
+          }
+          if (!data.categories.includes(values.category)) values.category = available.get(key) || '';
+          Store.patch(data,item.id,values);
+        }
+      });
+      await done(`已为 ${edits.length} 个书签更新标签`);
+    }
+  });
+  const toggle = form.elements.toggle;
+  const rows = $$('.preview');
+  const currentRows = () => rows.filter(row => !row.hidden);
+  const chosenRows = () => currentRows().filter(row => row.querySelector('[name=apply]').checked);
+  function updateCount() {
+    const total = currentRows().length;
+    const chosen = chosenRows();
+    const count = chosen.length;
+    const added = new Set(chosen.map(row => row.dataset.newCategory).filter(Boolean));
+    toggle.disabled = !total;
+    toggle.checked = total > 0 && count === total;
+    toggle.indeterminate = count > 0 && count < total;
+    $('#preview-count').textContent = total ? `匹配 ${total} 个，应用 ${count} 个${added.size ? ` · 新增 ${added.size} 个分类` : ''}` : '没有匹配此位置的书签';
+  }
+  function markCategory(row) {
+    const key = Core.nameKey(row.querySelector('[name=category]').value);
+    row.dataset.newCategory = known.has(key) ? '' : key;
+    row.querySelector('.new-category').hidden = !row.dataset.newCategory;
+  }
+  rows.forEach(markCategory);
+  form.oninput = event => {
+    if (event.target.name !== 'category') return;
+    markCategory(event.target.closest('.preview'));
+    updateCount();
+  };
+  bindFolderSearch(form, matches => {
+    rows.forEach((row,index) => { row.hidden = !matches(proposals[index].item.folder); });
+    updateCount();
+  });
+  form.onchange = event => {
+    if (event.target === toggle) currentRows().forEach(row => {row.querySelector('[name=apply]').checked = toggle.checked;});
+    updateCount();
+  };
+}
+
+async function manageTabs() {
+  if (!Store.native) return show('标签页管理','<p class="hint">当前是网页演示。将 OpenTag 加载为浏览器扩展后，即可搜索并批量关闭当前窗口中的标签页。</p>');
+  if (!await chrome.permissions.request({permissions:['tabs']})) throw new Error('需要标签页访问权限才能查看和关闭标签页');
+  const current = await chrome.tabs.getCurrent();
+  const tabs = (await chrome.tabs.query({windowId:current.windowId})).filter(tab => tab.id !== current.id && !tab.pinned && tab.url && !tab.url.startsWith(chrome.runtime.getURL('')));
+  if (!tabs.length) return show('标签页管理','<p class="muted">当前窗口没有可关闭的标签页。已排除固定标签页和插件页面。</p>');
+  const form = show('标签页管理', `
+    <p class="hint">仅管理当前窗口，已排除固定标签页和本插件。关闭标签页不会删除书签。</p>
+    <input class="field" name="query" placeholder="搜索标签页标题或网址…">
+    <div class="inline">${check('全选搜索结果','toggle')}<span class="grow"></span><button class="tool accent" id="dupe-tabs" type="button">选中多余重复页</button></div>
+    <div class="tab-scroll">${tabs.map(tab => `<div class="row">${check('','tabs',false,tab.id)}${details({...tab,host:tab.url})}${tab.audible ? '<span class="muted">播放中</span>' : ''}</div>`).join('')}</div>`, {
+    label:'关闭所选', wide:true,
+    submit(values, fields) {
+      const ids = new Set(fields.getAll('tabs'));
+      const chosen = tabs.filter(tab => ids.has(String(tab.id)));
+      if (!chosen.length) throw new Error('请先选择标签页');
+      show(`关闭 ${chosen.length} 个标签页？`, `<p class="hint">未保存的表单或编辑内容可能丢失。关闭后无法通过书签回收站恢复。</p><div>${chosen.map(tab => `<div class="row">${details(tab)}</div>`).join('')}</div>`, {
+        label:'确认关闭',danger:true,
+        async submit() {
+          let count = 0;
+          for (const tab of chosen) {
+            try {
+              const latest = await chrome.tabs.get(tab.id);
+              if (latest.pinned || latest.windowId !== current.windowId || latest.url !== tab.url || latest.pendingUrl) continue;
+              await chrome.tabs.remove(tab.id);
+              count++;
+            } catch { continue; }
+          }
+          modal.close();
+          notify(`已请求关闭 ${count} 个标签页，跳过 ${chosen.length-count} 个`);
+        }
+      });
+    }
+  });
+  const boxes = $$('[name=tabs]');
+  const toggle = form.elements.toggle;
+  form.elements.query.oninput = event => {
+    toggle.checked = false;
+    boxes.forEach((box,index) => {
+      const tab = tabs[index];
+      box.checked = false;
+      box.closest('.row').hidden = !`${tab.title} ${tab.url}`.toLowerCase().includes(event.target.value.toLowerCase());
+    });
+  };
+  toggle.onchange = () => boxes.forEach(box => {box.checked = toggle.checked && !box.closest('.row').hidden;});
+  $('#dupe-tabs').onclick = () => {
+    const seen = new Set();
+    toggle.checked = false;
+    boxes.forEach((box,index) => {
+      if (box.closest('.row').hidden) return;
+      box.checked = seen.has(tabs[index].url);
+      seen.add(tabs[index].url);
+    });
+    if (!boxes.some(box => box.checked)) notify('没有发现相同网址的标签页');
+  };
+}
+
+Object.assign(actions, {settings:aiSettings, test:testConnection, ai:startTagging, tabs:manageTabs});

@@ -1,0 +1,148 @@
+const Store = (() => {
+  const native = location.protocol === 'chrome-extension:';
+  const defaults = () => ({ meta: {}, categories: [...Core.categories], bin: [], ...(!native && demoLibrary()) });
+  const key = 'opentag-library';
+
+  async function read() {
+    const data = native ? (await chrome.storage.local.get(key))[key] : JSON.parse(localStorage.getItem(key));
+    if (data) return data;
+    const initial = defaults();
+    if (!native) await save(initial);
+    return initial;
+  }
+
+  function save(data) {
+    if (native) return chrome.storage.local.set({ [key]: data });
+    localStorage.setItem(key, JSON.stringify(data));
+  }
+
+  function change(edit) {
+    return navigator.locks.request(key, async () => {
+      const data = await read();
+      const result = await edit(data);
+      await save(data);
+      return result;
+    });
+  }
+
+  function snapshot() {
+    return navigator.locks.request(key, { mode: 'shared' }, () => load());
+  }
+
+  async function load(data) {
+    data ||= await read();
+    const locations = [];
+    const items = [];
+    const roots = native ? (await chrome.bookmarks.getTree())[0].children : demoTree(data.demo);
+    function walk(node, folder, locked, folderIds = []) {
+      const readOnly = locked || !!node.unmodifiable;
+      if (node.url !== undefined) {
+        items.push({ tags: [], category: '', note: '', star: false, ...data.meta[node.id], id: node.id,
+          title: node.title, url: node.url, parentId: node.parentId, dateAdded: node.dateAdded || 0,
+          folder, folderIds, order: items.length, host: Core.host(node.url), readOnly });
+      } else {
+        const path = [folder, node.title || '未命名文件夹'].filter(Boolean).join(' / ');
+        const ids = [...folderIds, node.id];
+        locations.push({ id: node.id, path, readOnly });
+        for (const child of node.children || []) walk(child, path, readOnly, ids);
+      }
+    }
+    for (const root of roots) walk(root, '', false);
+    const folders = locations.filter(folder => !folder.readOnly);
+    return { items, locations, folders, categories: data.categories, bin: data.bin };
+  }
+
+  function patch(data, id, values) {
+    data.meta[id] = { ...data.meta[id], ...values };
+  }
+
+  async function current(data, item) {
+    const node = native ? (await chrome.bookmarks.get(item.id))[0] : data.demo.find(record => record.id === item.id);
+    if (!node || node.url !== item.url || node.title !== item.title || node.parentId !== item.parentId) {
+      throw new Error('书签已在其他位置更改，请刷新后重试');
+    }
+    return node;
+  }
+
+  async function create(data, fields) {
+    if (native) return chrome.bookmarks.create(fields);
+    const node = { ...fields, id: crypto.randomUUID(), dateAdded: Date.now() };
+    data.demo.push(node);
+    return node;
+  }
+
+  function edit(item, fields, metadata) {
+    return change(async data => {
+      let id = item?.id;
+      if (!item) {
+        id = (await create(data, fields)).id;
+      } else if (!item.readOnly) {
+        const node = await current(data, item);
+        if (!native) Object.assign(node, fields);
+        else {
+          const changes = {};
+          if (item.title !== fields.title) changes.title = fields.title;
+          if (item.url !== fields.url) changes.url = fields.url;
+          if (Object.keys(changes).length) await chrome.bookmarks.update(id, changes);
+          if (fields.parentId !== item.parentId) await chrome.bookmarks.move(id, { parentId: fields.parentId });
+        }
+      }
+      patch(data, id, metadata);
+    });
+  }
+
+  function remove(items) {
+    return change(async data => {
+      const backups = items.filter(item => !item.readOnly).map(item => ({ ...item, token: crypto.randomUUID(), deleted: Date.now() }));
+      if (native) await save({ ...data, bin: [...backups, ...data.bin] });
+      const removed = [];
+      for (const item of backups) {
+        try {
+          await current(data, item);
+          if (native) await chrome.bookmarks.remove(item.id);
+          else data.demo = data.demo.filter(node => node.id !== item.id);
+          delete data.meta[item.id];
+          removed.push(item);
+        } catch { continue; }
+      }
+      data.bin.unshift(...removed);
+      return removed.length;
+    });
+  }
+
+  function restore(tokens, folders) {
+    return change(async data => {
+      let count = 0;
+      for (const item of data.bin.filter(record => tokens.has(record.token))) {
+        const parentId = folders.find(folder => folder.id === item.parentId)?.id || folders[0]?.id;
+        try {
+          const node = await create(data, { title: item.title, url: item.url, parentId });
+          const {tags, category, note, star} = item;
+          patch(data, node.id, {tags, category, note, star, restored:true});
+          data.bin = data.bin.filter(record => record.token !== item.token);
+          count++;
+        } catch { continue; }
+      }
+      return count;
+    });
+  }
+
+  async function settings(value) {
+    if (native) {
+      if (value) await chrome.storage.local.set({ ai: value });
+      return (await chrome.storage.local.get('ai')).ai;
+    }
+    if (value) sessionStorage.setItem('ai', JSON.stringify(value));
+    return JSON.parse(sessionStorage.getItem('ai'));
+  }
+
+  function watch(refresh) {
+    if (native) {
+      const api = chrome.bookmarks;
+      for (const event of [api.onCreated, api.onRemoved, api.onChanged, api.onMoved, api.onChildrenReordered, api.onImportEnded]) event.addListener(refresh);
+      chrome.storage.onChanged.addListener(changes => { if (changes[key] || changes.ai) refresh(); });
+    } else window.addEventListener('storage', refresh);
+  }
+
+  return { native, load, snapshot, change, patch, edit, remove, restore, settings, watch };
+})();

@@ -1,0 +1,24 @@
+# 扩展打包产物与签名密钥
+/*.zip
+*.crx
+*.pem
+*.key
+*.p12
+
+# 本地配置与开发产物
+.env
+.env.*
+!.env.example
+node_modules/
+/dist/
+/build/
+*.log
+
+# 编辑器和操作系统文件
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
