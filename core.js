@@ -136,6 +136,13 @@ const Core = (() => {
     return matched.concat(others).slice(0, limit);
   }
 
+  function usageScore(item, now) {
+    if (!item.lastOpened) return 0;
+    const days = Math.max(0, now - item.lastOpened) / 86400000;
+    const frequency = Math.log2(Math.max(1, item.openCount || 0));
+    return (1 + 0.35 * frequency) / (1 + days / 3);
+  }
+
   function search(items, {query, filters, sort, folderId, includeChildren}) {
     const terms = searchTerms(query);
     const found = items.filter(item => {
@@ -157,8 +164,13 @@ const Core = (() => {
         if (item.tags.some(exact) || exact(item.category) || exact(title)) return 2;
         return title.includes(needle) || item.host.includes(needle) ? 1 : 0;
       };
-      const scores = new Map(found.map(item => [item.id,score(item)]));
-      return found.sort((left,right) => scores.get(right.id) - scores.get(left.id) || Number(right.star) - Number(left.star) || right.dateAdded - left.dateAdded);
+      const now = Date.now();
+      const scores = new Map(found.map(item => [item, { match: score(item), usage: usageScore(item, now) }]));
+      return found.sort((left,right) => {
+        const first = scores.get(left), second = scores.get(right);
+        return second.match - first.match || second.usage - first.usage ||
+          Number(right.star) - Number(left.star) || right.dateAdded - left.dateAdded;
+      });
     }
     const sorts = {
       browser: (left, right) => left.order - right.order,

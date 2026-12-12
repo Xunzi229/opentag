@@ -46,3 +46,19 @@ chrome.commands.onCommand.addListener(async (command, tab) => {
   const active = tab?.active ? tab : (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
   await openQuickSearch(active);
 });
+
+async function openBookmark({id, url, windowId}) {
+  const [node] = await chrome.bookmarks.get(id);
+  if (node?.url !== url || !Core.safeUrl(url)) return false;
+  const target = { url, active:true };
+  if (Number.isInteger(windowId)) target.windowId = windowId;
+  await chrome.tabs.create(target);
+  await Store.recordOpen(id).catch(() => console.warn('未能保存书签打开记录'));
+  return true;
+}
+
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (message?.type !== 'open-bookmark' || sender.id !== chrome.runtime.id || !sender.url?.startsWith(chrome.runtime.getURL(''))) return;
+  openBookmark(message).then(respond, () => respond(false));
+  return true;
+});

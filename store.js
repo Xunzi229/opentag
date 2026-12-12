@@ -37,7 +37,9 @@ const Store = (() => {
     function walk(node, folder, locked, folderIds = []) {
       const readOnly = locked || !!node.unmodifiable;
       if (node.url !== undefined) {
-        items.push({ tags: [], category: '', note: '', star: false, ...data.meta[node.id], id: node.id,
+        const meta = data.meta[node.id];
+        items.push({ tags: [], category: '', note: '', star: false, openCount: 0, ...meta, id: node.id,
+          lastOpened: Math.max(meta?.lastOpened || 0, node.dateLastUsed || 0),
           title: node.title, url: node.url, parentId: node.parentId, dateAdded: node.dateAdded || 0,
           folder, folderIds, order: items.length, host: Core.host(node.url), readOnly });
       } else {
@@ -54,6 +56,14 @@ const Store = (() => {
 
   function patch(data, id, values) {
     data.meta[id] = { ...data.meta[id], ...values };
+  }
+
+  function recordOpen(id) {
+    const lastOpened = Date.now();
+    return change(data => {
+      const previous = data.meta[id];
+      patch(data, id, { openCount: (previous?.openCount || 0) + 1, lastOpened });
+    });
   }
 
   async function current(data, item) {
@@ -117,8 +127,8 @@ const Store = (() => {
         const parentId = folders.find(folder => folder.id === item.parentId)?.id || folders[0]?.id;
         try {
           const node = await create(data, { title: item.title, url: item.url, parentId });
-          const {tags, category, note, star} = item;
-          patch(data, node.id, {tags, category, note, star, restored:true});
+          const {tags, category, note, star, openCount = 0, lastOpened = 0} = item;
+          patch(data, node.id, {tags, category, note, star, openCount, lastOpened, restored:true});
           data.bin = data.bin.filter(record => record.token !== item.token);
           count++;
         } catch { continue; }
@@ -144,5 +154,5 @@ const Store = (() => {
     } else window.addEventListener('storage', refresh);
   }
 
-  return { native, load, snapshot, change, patch, edit, remove, restore, settings, watch };
+  return { native, load, snapshot, change, patch, recordOpen, edit, remove, restore, settings, watch };
 })();

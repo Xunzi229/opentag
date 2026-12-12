@@ -31,8 +31,9 @@ const QuickSearch = (() => {
       const index = start + offset;
       const title = item.title || item.host;
       const tags = Core.previewTags(item.tags, input.value, 2).map(tag => `<span class="quick-tag">${esc(tag)}</span>`).join('');
+      const usage = item.lastOpened ? `最近打开：${new Date(item.lastOpened).toLocaleString('zh-CN')} · OpenTag 内打开 ${item.openCount} 次` : '';
       return `<div class="quick-item" id="quick-${index}" role="option" aria-selected="false" data-index="${index}" title="${esc(item.url)}">
-        ${siteIcon(item)}<div class="quick-label"><strong>${esc(title)}</strong><span>${esc(item.host)} · ${esc(item.folder)}</span></div>
+        ${siteIcon(item)}<div class="quick-label"><strong>${esc(title)}</strong><span title="${esc(usage || item.url)}">${esc(item.host)} · ${esc(item.folder)}</span></div>
         ${item.star ? icon('star',15) : ''}${tags}<span class="quick-enter">↵</span></div>`;
     }).join('');
     list.insertAdjacentHTML('beforeend',html);
@@ -59,7 +60,7 @@ const QuickSearch = (() => {
       status.textContent = items.length ? '没有匹配的书签，试试其他关键词' : '暂无可打开的网页书签';
       return;
     }
-    status.textContent = query ? `找到 ${results.length} 个书签` : `星标与最近添加 · 共 ${results.length} 个`;
+    status.textContent = query ? `找到 ${results.length} 个书签` : `最近打开与常用 · 共 ${results.length} 个`;
     appendResults(40);
     list.scrollTop = 0;
     select(0,false);
@@ -98,10 +99,13 @@ const QuickSearch = (() => {
     opening = true;
     try {
       if (Store.native) {
-        const target = {url:item.url, active:true};
-        if (standalone && source !== null) target.windowId = Number(source);
-        await chrome.tabs.create(target);
-      } else window.open(item.url,'_blank','noopener,noreferrer');
+        const windowId = standalone && source !== null ? Number(source) : undefined;
+        const opened = await chrome.runtime.sendMessage({type:'open-bookmark', id:item.id, url:item.url, windowId});
+        if (!opened) throw new Error('打开失败');
+      } else {
+        window.open(item.url,'_blank','noopener,noreferrer');
+        await Store.recordOpen(item.id).catch(() => console.warn('未能保存书签打开记录'));
+      }
       dismiss();
     } catch {
       opening = false;

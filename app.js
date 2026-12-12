@@ -221,6 +221,13 @@ $('#all').onchange = event => {
   if (event.target.checked) visible.forEach(item => selected.add(item.id));
   checkSelection();
 };
+function trackBookmarkLink(event) {
+  if (event.defaultPrevented || (event.type === 'auxclick' ? event.button !== 1 : event.button !== 0)) return;
+  const link = event.target.closest('.identity a[href]');
+  if (link) Store.recordOpen(link.closest('article').dataset.id).catch(() => notify('未能保存书签打开记录'));
+}
+$('#cards').addEventListener('click', trackBookmarkLink);
+$('#cards').addEventListener('auxclick', trackBookmarkLink);
 $('#cards').onchange = event => {
   const id = event.target.closest('article').dataset.id;
   if (event.target.checked) selected.add(id);
