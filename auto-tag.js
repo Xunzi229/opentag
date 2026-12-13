@@ -6,7 +6,10 @@
 
   function engine(settings) {
     if (settings?.autoTag === 'off') return '';
-    if (settings?.autoTag === 'remote') return settings.remote ? settings.endpoint : '';
+    if (settings?.autoTag === 'remote') {
+      if (!settings.remote || !settings.autoApproved || settings.keyUnavailable) return '';
+      return settings.autoApproved;
+    }
     return 'local';
   }
 

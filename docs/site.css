@@ -1,0 +1,43 @@
+* { box-sizing: border-box; }
+body { margin: 0; color: #172549; background: #fff; font: 16px/1.8 'Segoe UI','Microsoft YaHei',sans-serif; }
+a { color: #334cd6; text-decoration: none; }
+a:hover { text-decoration: underline; }
+.wrap { width: min(1160px,90vw); margin: auto; }
+header,footer,.brand,.actions,.choices { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+header,footer { padding: 24px 0; font-size: 14px; }
+.brand,footer strong { margin-right: auto; color: #172549; }
+.brand { gap: 9px; font-size: 23px; font-weight: 750; letter-spacing: -.04em; }
+header a:not(.brand),footer a { color: #435379; }
+.hero { display: grid; grid-template-columns: 43fr 57fr; align-items: center; gap: 6%; padding: 58px 0 92px; }
+.art { width: 100%; aspect-ratio: 1.58; object-fit: cover; border-radius: 38px; box-shadow: 0 22px 58px #425cd521; }
+.eyebrow { color: #435def; letter-spacing: .16em; font-size: 13px; font-weight: 700; }
+h1,h2 { margin: 0; line-height: 1.14; letter-spacing: -.04em; }
+h1 { font-size: clamp(44px,5.5vw,76px); }
+h2 { font-size: clamp(28px,3.2vw,40px); }
+em { color: #4257ea; font-style: normal; }
+p,li { color: #506183; }
+.hero p:not(.eyebrow) { font-size: 17px; max-width: 440px; margin: 22px 0 30px; }
+.primary { background: #4057ec; color: white; font-weight: 600; padding: 12px 24px; border-radius: 14px; box-shadow: 0 6px 20px #425cd533; }
+.tour { background: #f1f5ff; padding: 76px 5vw 46px; text-align: center; }
+.choices { justify-content: center; gap: 8px; margin: 26px 0 32px; }
+button { font: inherit; color: #455476; cursor: pointer; border-radius: 24px; border: 0; background: transparent; padding: 7px 16px; }
+button:hover,button[aria-pressed=true] { color: #3048db; background: #fff; box-shadow: 0 4px 14px #475cdc1c; }
+#screen { display: block; margin: auto; width: min(100%,1050px); height: auto; border-radius: 18px; box-shadow: 0 18px 56px #1f3b9226; }
+.tour p { font-size: 13px; margin-top: 25px; }
+.guide { max-width: 790px; padding: 82px 0; }
+ol { padding-left: 24px; line-height: 2.2; margin: 26px 0; }
+code { background: #edf2fd; padding: .15em .4em; border-radius: 5px; overflow-wrap: anywhere; }
+footer,details { border-top: 1px solid #e0e7f9; }
+details { padding: 17px 0; }
+summary { cursor: pointer; font-weight: 600; }
+@media(max-width:800px) {
+  .hero { grid-template-columns: 1fr; gap: 36px; padding: 24px 0 46px; }
+  .hero p:not(.eyebrow) { max-width: none; }
+  .art { border-radius: 22px; }
+  header,footer { gap: 12px; font-size: 12px; }
+  .brand { font-size: 18px; gap: 4px; }
+  .brand img { width: 24px; height: 24px; }
+  .guide,.tour { padding-block: 44px; }
+  button { padding: 6px 10px; font-size: 14px; }
+  #screen { border-radius: 7px; }
+}

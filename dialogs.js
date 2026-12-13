@@ -51,14 +51,14 @@ async function done(message, clear = false) {
   notify(message);
 }
 
-function editBookmark(item) {
+function editBookmark(item, source = item) {
   const initial = state.page.startsWith('cat:') ? state.page.slice(4) : '';
   const locked = item?.readOnly ? 'disabled' : '';
   const folderList = library.folders.map(folder => option(folder.id,folder.path,item?.parentId)).join('');
   const form = show(item ? '编辑书签' : '添加书签', `
     ${locked ? '<p class="hint">这是受管理的书签，只能修改本地分类、标签和备注。</p>' : ''}
-    ${input('网址','url',item?.url,`required type="url" placeholder="https://example.com" ${locked}`)}
-    ${input('标题','title',item?.title,`placeholder="不填则使用网站域名" ${locked}`)}
+    ${input('网址','url',source?.url,`required type="url" placeholder="https://example.com" ${locked}`)}
+    ${input('标题','title',source?.title,`placeholder="不填则使用网站域名" ${locked}`)}
     <label>浏览器文件夹<select class="field" required name="parentId" ${locked}>${folderList}</select></label>
     <label>分类${categories(item?.category ?? initial)}</label>
     ${input('标签','tags',(item?.tags || state.filters).join('，'),'placeholder="多个标签用逗号分隔"')}
@@ -73,7 +73,8 @@ function editBookmark(item) {
       await Store.edit(item, { title, url, parentId: values.parentId }, {
         note: values.note.trim(), tags, category: values.category, star: !!values.star
       });
-      const automatic = Store.native && !item && !tags.length && config.autoTag !== 'off';
+      const automatic = Store.native && !item && !tags.length && config.autoTag !== 'off' &&
+        (config.autoTag !== 'remote' || (config.autoApproved && !config.keyUnavailable));
       await done(item ? '书签已更新' : automatic ? '已添加书签，将在后台自动打标' : '已添加书签', !item);
     }
   });

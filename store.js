@@ -138,13 +138,82 @@ const Store = (() => {
     });
   }
 
+  function idbResult(request) {
+    return new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async function deviceKey() {
+    const open = indexedDB.open('opentag-credentials', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('keys');
+    const database = await idbResult(open);
+    try {
+      const saved = await idbResult(database.transaction('keys').objectStore('keys').get('model'));
+      if (saved) return saved;
+      const generated = await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+      const transaction = database.transaction('keys','readwrite');
+      await new Promise((resolve, reject) => {
+        transaction.oncomplete = resolve;
+        transaction.onabort = () => reject(transaction.error);
+        transaction.objectStore('keys').add(generated,'model');
+      });
+      return generated;
+    } finally { database.close(); }
+  }
+
+  async function protectKey(ai) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const encoder = new TextEncoder();
+    const algorithm = {name:'AES-GCM',iv,additionalData:encoder.encode(ai.endpoint)};
+    const encrypted = await crypto.subtle.encrypt(algorithm,await deviceKey(),encoder.encode(ai.key));
+    ai.protectedKey = {iv:[...iv], data:[...new Uint8Array(encrypted)]};
+    ai.key = '';
+  }
+
   async function settings(value) {
-    if (native) {
-      if (value) await chrome.storage.local.set({ ai: value });
-      return (await chrome.storage.local.get('ai')).ai;
+    if (!native) {
+      if (value) sessionStorage.setItem('ai', JSON.stringify(value));
+      return JSON.parse(sessionStorage.getItem('ai'));
     }
-    if (value) sessionStorage.setItem('ai', JSON.stringify(value));
-    return JSON.parse(sessionStorage.getItem('ai'));
+    return navigator.locks.request('opentag-ai', async () => {
+      if (value) {
+        const {rememberKey, ...ai} = value;
+        if (ai.key && rememberKey) {
+          await protectKey(ai);
+        } else if (ai.key) {
+          ai.sessionKeyId = crypto.randomUUID();
+          await chrome.storage.session.set({aiKey: {id: ai.sessionKeyId, key: ai.key}});
+          ai.key = '';
+        }
+        await chrome.storage.local.set({ai});
+        if (!ai.sessionKeyId) await chrome.storage.session.remove('aiKey');
+        return value;
+      }
+      const {ai} = await chrome.storage.local.get('ai');
+      if (!ai) return;
+      try {
+        if (ai.sessionKeyId) {
+          const {aiKey} = await chrome.storage.session.get('aiKey');
+          ai.key = aiKey?.id === ai.sessionKeyId ? aiKey.key : '';
+          ai.keyUnavailable = !ai.key;
+        } else if (ai.protectedKey) {
+          const {iv,data} = ai.protectedKey;
+          const algorithm = {name:'AES-GCM',iv:new Uint8Array(iv),additionalData:new TextEncoder().encode(ai.endpoint)};
+          const decrypted = await crypto.subtle.decrypt(algorithm,await deviceKey(),new Uint8Array(data));
+          ai.key = new TextDecoder().decode(decrypted);
+        } else if (ai.key) {
+          const migrated = {...ai};
+          await protectKey(migrated);
+          await chrome.storage.local.set({ai:migrated});
+        }
+      } catch {
+        ai.key = '';
+        ai.keyUnavailable = true;
+      }
+      return ai;
+    });
   }
 
   function watch(refresh) {

@@ -65,6 +65,7 @@ const AI = (() => {
   }
 
   function endpoint(config) {
+    if (config.keyUnavailable) throw new Error('密钥已失效，请在「AI 设置」重新填写');
     if (!config.model.trim()) throw new Error('请填写模型名称');
     return apiUrl(config, 'chat/completions');
   }
@@ -77,22 +78,12 @@ const AI = (() => {
     return hostAccess(endpoint(config));
   }
 
-  async function authorize(config) {
-    await requestAccess(permission(config), true);
+  async function authorize(target) {
+    if (Store.native && !await chrome.permissions.request(hostAccess(target))) throw new Error('未获得访问该模型服务的权限');
   }
 
-  async function requestAccess(access, interactive) {
-    if (!Store.native) return;
-    if (interactive) {
-      if (!await chrome.permissions.request(access)) throw new Error('未获得访问该模型服务的权限');
-    } else if (!await chrome.permissions.contains(access)) {
-      throw new Error('首次访问，请点击「拉取模型」授权');
-    }
-  }
-
-  async function listModels(config, signal, interactive) {
+  async function listModels(config, signal) {
     const target = apiUrl(config, 'models');
-    await requestAccess(hostAccess(target), interactive);
     signal.throwIfAborted();
     const timeout = AbortSignal.timeout(12000);
     let body;
@@ -120,13 +111,17 @@ const AI = (() => {
     return [...new Set(ids)].sort(new Intl.Collator('en', {numeric:true}).compare);
   }
 
+  function bookmarkTitle(item, limit) {
+    return item.title.replace(/https?:\/\/[^\s]+/gi, address => Core.host(address)).slice(0, limit);
+  }
+
   function folderContext(items) {
     const groups = new Map();
     for (const item of items) {
       if (!item.parentId || !item.title) continue;
       if (!groups.has(item.parentId)) groups.set(item.parentId, []);
       const titles = groups.get(item.parentId);
-      const title = item.title.slice(0, 80);
+      const title = bookmarkTitle(item, 80);
       if (titles.includes(title)) continue;
       titles.push(title);
       titles.sort((left, right) => right.length - left.length);
@@ -139,11 +134,11 @@ const AI = (() => {
     const target = endpoint(config);
     if (config.useFolderContext) context ??= folderContext(items);
     const payload = items.map((item, id) => {
-      const data = { id, title: item.title.slice(0, 180), domain: item.host };
+      const data = { id, title: bookmarkTitle(item, 180), domain: item.host };
       if (config.useFolderContext && item.folder) {
         data.folder = item.folder.split(' / ').at(-1).slice(0, 80);
         const titles = context.get(item.parentId) || [];
-        data.relatedTitles = titles.filter(title => title !== item.title.slice(0, 80)).slice(0, 3);
+        data.relatedTitles = titles.filter(title => title !== bookmarkTitle(item, 80)).slice(0, 3);
       }
       return data;
     });
@@ -151,7 +146,7 @@ const AI = (() => {
     let result;
     try {
       const response = await fetch(target, {
-        method: 'POST', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
+        method: 'POST', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', cache:'no-store',
         headers: { 'Content-Type': 'application/json', ...(config.key && { Authorization: `Bearer ${config.key}` }) },
         body: JSON.stringify({ model: config.model, messages: [
           { role: 'system', content: instructions(config,categories) }, { role: 'user', content: JSON.stringify(payload) }
@@ -172,5 +167,5 @@ const AI = (() => {
     return parseAnswers(result,items.length,categories,config.allowNewCategories !== false);
   }
 
-  return {defaultPrompt, effectivePrompt, endpoint, permission, authorize, listModels, folderContext, suggest};
+  return {defaultPrompt, effectivePrompt, apiUrl, endpoint, permission, authorize, listModels, folderContext, suggest};
 })();

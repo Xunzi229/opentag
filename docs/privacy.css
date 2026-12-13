@@ -1,0 +1,10 @@
+.wrap { max-width: 790px; }
+header { position: sticky; top: 0; background: white; border-bottom: 1px solid #e0e7f9; }
+article { padding: 44px 0; scroll-margin-top: 90px; }
+article + article { border-top: 1px solid #e0e7f9; }
+.summary { padding: 20px 24px; border-radius: 14px; background: #edf2ff; color: #243973; }
+h1 { font-size: clamp(32px,5vw,48px); }
+h2 { margin-top: 36px; font-size: 22px; line-height: 1.45; letter-spacing: -.015em; }
+ul { padding-left: 22px; }
+li { margin: 8px 0; }
+p,li { color: #394967; overflow-wrap: anywhere; }

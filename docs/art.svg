@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 560" width="1400" height="560">
+  <defs>
+    <linearGradient id="sky" x2="1" y2=".45"><stop stop-color="#c0e8ff"/><stop offset=".48" stop-color="#edf3ff"/><stop offset="1" stop-color="#d7ceff"/></linearGradient>
+    <linearGradient id="blue" x2=".62" y2="1"><stop stop-color="#64baff"/><stop offset=".5" stop-color="#426aff"/><stop offset="1" stop-color="#2734da"/></linearGradient>
+    <linearGradient id="violet" x2=".8" y2="1"><stop stop-color="#c2adff"/><stop offset="1" stop-color="#7356ee"/></linearGradient>
+    <linearGradient id="paper" x2=".4" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#eff4ff"/></linearGradient>
+    <linearGradient id="mint" x2="1" y2="1"><stop stop-color="#60e7cf"/><stop offset="1" stop-color="#00a6b5"/></linearGradient>
+    <filter id="lift" x="-70%" y="-80%" width="240%" height="290%"><feDropShadow dx="0" dy="22" stdDeviation="16" flood-color="#304fc1" flood-opacity=".24"/></filter>
+    <filter id="near" x="-50%" y="-50%" width="210%" height="240%"><feDropShadow dy="9" stdDeviation="5" flood-color="#283fa6" flood-opacity=".26"/></filter>
+    <path id="spark" d="M0-50Q6-6 50 0 6 6 0 50-6 6-50 0-6-6 0-50"/>
+    <path id="ribbon" d="M-108 133V-111Q-108-148-72-148H72Q108-148 108-111V133Q108 157 86 144L0 91-86 144Q-108 157-108 133Z"/>
+    <g id="card">
+      <rect width="236" height="131" rx="25" fill="#d4dffc" y="6"/>
+      <rect width="236" height="131" rx="25" fill="url(#paper)" stroke="white" stroke-width="3"/>
+      <rect x="22" y="24" width="42" height="42" rx="13" fill="currentColor"/>
+      <path d="M85 36h97M85 57h63" stroke="#cdd6f3" stroke-width="10" stroke-linecap="round"/>
+      <rect x="23" y="87" width="73" height="22" rx="11" fill="currentColor" opacity=".48"/>
+      <rect x="104" y="87" width="50" height="22" rx="11" fill="currentColor" opacity=".23"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1400v560H0z"/>
+  <g transform="translate(700 280) rotate(-13)" fill="none" stroke="white">
+    <ellipse rx="770" ry="194" stroke-width="2"/><ellipse rx="542" ry="248" stroke-width="2" stroke-dasharray="7 10"/><ellipse rx="910" ry="325" stroke-width="60" opacity=".24"/>
+  </g>
+  <g fill="white"><use href="#spark" transform="translate(214 176) scale(.64)"/><use href="#spark" transform="translate(849 76) scale(.56)"/><use href="#spark" transform="translate(1189 416) scale(.76)"/></g>
+  <g filter="url(#lift)">
+    <use href="#card" color="#8a6dff" transform="translate(298 219) rotate(-13) scale(.93)"/>
+    <use href="#card" color="#16c1b4" transform="translate(905 250) rotate(12) scale(.91)"/>
+    <use href="#ribbon" fill="url(#violet)" transform="translate(753 246) rotate(14) scale(.95)"/>
+    <g transform="translate(648 295) rotate(-8)">
+      <use href="#ribbon" y="8" fill="#2432c5"/>
+      <use href="#ribbon" fill="url(#blue)" stroke="#90baff" stroke-width="2"/>
+      <use href="#spark" fill="white" transform="translate(0 -26) scale(1.4)"/>
+    </g>
+  </g>
+  <g filter="url(#near)">
+    <g transform="translate(849 360) rotate(-6)" stroke-linecap="round">
+      <path d="M36 36L104 104" stroke="#233ab5" stroke-width="39"/>
+      <path d="M50 50L105 105" stroke="url(#blue)" stroke-width="36"/>
+      <circle r="72" fill="#b1f2ff" fill-opacity=".78" stroke="#b2c3ff" stroke-width="19"/>
+      <circle cy="-5" r="71" fill="none" stroke="white" stroke-width="16"/>
+      <path d="M-42-10Q-39-39-10-46" fill="none" stroke="white" stroke-width="10"/>
+    </g>
+    <g transform="translate(501 413) rotate(28)"><path fill="url(#mint)" d="M-58-32Q-58-45-45-45H22L72 0 22 45H-45Q-58 45-58 32Z"/><circle cx="28" r="11" fill="white"/></g>
+    <use href="#spark" fill="#ffaf33" transform="translate(460 113) scale(.75)"/>
+    <use href="#spark" fill="#8365ff" transform="translate(1016 172) scale(.96)"/>
+    <circle cx="111" cy="362" r="20" fill="url(#blue)"/><circle cx="1250" cy="164" r="15" fill="url(#mint)"/>
+  </g>
+</svg>

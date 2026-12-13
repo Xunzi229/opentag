@@ -1,3 +1,38 @@
+async function confirmAI(settings, purpose, signal, count) {
+  const target = purpose === 'models' ? AI.apiUrl(settings, 'models') : AI.endpoint(settings);
+  const fields = '提示词、书签标题、域名和参考分类名称' + (settings.useFolderContext ? '，以及直属目录名和同目录参考标题' : '');
+  const notices = {
+    models: '仅请求可用模型列表，不发送提示词或书签。',
+    test: '发送模型名称、提示词和示例数据测试连接，不发送真实书签。',
+    manual: `本次为 ${count} 个书签打标。将分批发送${fields}，包括本次补充要求。结果由你预览后决定是否写入。`,
+    auto: `保存后，新增的无标签书签（含浏览器同步的书签）会在后台自动发送${fields}，直接写入打标结果，不再逐次询问。可在「自动打标」切回本地规则或关闭。`
+  };
+  const dialog = document.createElement('dialog');
+  dialog.setAttribute('aria-labelledby','consent-heading');
+  dialog.innerHTML = `<form method="dialog"><div class="modal-body stack">
+    <h2 id="consent-heading">${purpose === 'auto' ? '允许后台自动发送？' : '确认发送给模型服务？'}</h2>
+    <div class="hint">接收方：<strong>${esc(target.origin)}</strong></div>
+    <p>${esc(notices[purpose])}</p>
+    <p class="muted">${settings.key ? '请求会附带 API Key 用于认证。' : ''}数据由该服务按其隐私政策处理，可能产生费用。请确认服务可信、内容不含敏感信息。<a class="accent" href="docs/privacy.html" target="_blank" rel="noopener noreferrer">隐私政策</a></p>
+    </div><div class="modal-foot"><button class="btn secondary" autofocus>取消</button>
+    <button class="btn primary" value="allow">${purpose === 'auto' ? '同意并开启' : '同意并发送'}</button></div></form>`;
+  document.body.append(dialog);
+  const cancel = () => dialog.close();
+  signal.addEventListener('abort', cancel);
+  try {
+    return await new Promise((resolve, reject) => {
+      dialog.onclose = () => { if (dialog.returnValue !== 'allow') resolve(false); };
+      dialog.onsubmit = event => {
+        if (event.submitter?.value === 'allow') AI.authorize(target).then(() => resolve(!signal.aborted), reject);
+      };
+      dialog.showModal();
+    });
+  } finally {
+    signal.removeEventListener('abort', cancel);
+    dialog.remove();
+  }
+}
+
 function folderContextOption(enabled, scope) {
   return `<div>${check('允许 AI 参考书签目录与同目录标题','useFolderContext',enabled)}
     <p class="muted">${scope}额外发送直属文件夹名和本次打标范围内同目录的最多 3 个参考标题，帮助识别“用户中心”等模糊页面。不会发送完整路径或未参与打标的书签。</p></div>`;
@@ -19,7 +54,9 @@ function aiSettings() {
     </div>
     <div class="stack" id="remote" ${local ? 'hidden' : ''}>
       ${input('API 地址（含版本路径）','endpoint',config.endpoint,'placeholder="https://api.example.com/v1" autocomplete="off"')}
-      ${input('API Key','key',config.key,'type="password" placeholder="本地服务无密钥时可留空" autocomplete="off"')}
+      ${input('API Key','key','','type="password" placeholder="本地服务无密钥时可留空" autocomplete="off"')}
+      ${Store.native ? check('在本机记住密钥（加密保存，不同步）','rememberKey',config.key && !config.sessionKeyId) : ''}
+      ${config.keyUnavailable ? '<p class="hint">密钥已失效，AI 打标已暂停。请重新填写密钥并保存。</p>' : ''}
       <div>
         <label for="model-id">模型名称</label>
         <div class="model-picker">
@@ -29,10 +66,11 @@ function aiSettings() {
         </div>
         <p class="muted" id="model-status" role="status"></p>
       </div>
-      <p class="muted">支持完整接口地址，或自动追加 /chat/completions。密钥以明文保存在${Store.native ? '本机扩展存储' : '当前演示会话'}中，不会同步。请只使用可信服务。切换本地规则并保存会移除密钥。</p>
+      <p class="muted">支持完整接口地址，或自动追加 /chat/completions。${Store.native ? '默认仅在本次会话保留密钥，重启浏览器或重新加载扩展后需要重新输入。' : '密钥仅保存在当前演示会话。'}切换本地规则并保存可移除密钥。</p>
       <div class="inline">${action('test','测试连接','link-2')}<span id="test-status" class="muted"></span></div>
     </div>
     <p class="hint" id="privacy"></p>
+    <a class="muted accent" href="docs/privacy.html" target="_blank" rel="noopener noreferrer">隐私政策 · Privacy Policy ↗</a>
     </div>
     <div id="prompt-options" class="stack" hidden>
       <p class="hint">AI 会同时提取品牌、功能等具体标签和用途、别称、缩写等检索词，合并去重后保存为标签。</p>
@@ -56,8 +94,13 @@ function aiSettings() {
     label: '保存设置', wide:true,
     async submit(values, fields, signal) {
       const settings = readSettings(values);
-      if (settings.autoTag === 'remote') await AI.authorize(settings);
-      else if (settings.remote) AI.endpoint(settings);
+      if (settings.remote && config.keyUnavailable && !settings.key && settings.endpoint === config.endpoint) {
+        throw new Error('请重新填写密钥。如需取消密钥，请先切换到本地规则并保存。');
+      }
+      if (settings.autoTag === 'remote') {
+        if (!await confirmAI(settings,'auto',signal)) return;
+        settings.autoApproved = crypto.randomUUID();
+      } else if (settings.remote) AI.endpoint(settings);
       if (signal.aborted) return;
       await Store.settings(settings);
       modal.close();
@@ -65,6 +108,7 @@ function aiSettings() {
       notify('AI 设置已保存');
     }
   });
+  form.elements.key.value = config.key || '';
   function update() {
     const remote = form.elements.engine.value === 'remote';
     const context = remote && form.elements.useFolderContext.checked;
@@ -108,13 +152,14 @@ function aiSettings() {
     if (reset) form.elements.autoTag.value = 'local';
     if (reset || form.elements.key.value) notify(reset ? '接口已更改，密钥已清空，自动打标已切换为本地规则' : '接口地址已更改，请重新填写对应的密钥');
     form.elements.key.value = '';
+    if (Store.native) form.elements.rememberKey.checked = false;
   });
   bindModelPicker(form, controller.signal);
   update();
 }
 
 function bindModelPicker(form, dialogSignal) {
-  const {endpoint, key, model, engine} = form.elements;
+  const {endpoint, key, engine} = form.elements;
   const button = $('#fetch-models');
   const list = $('#model-list');
   const status = $('#model-status');
@@ -125,20 +170,20 @@ function bindModelPicker(form, dialogSignal) {
     request = null;
     list.replaceChildren();
     setBusy(button, false);
-    status.textContent = '进入模型框时自动拉取，仅向所填服务请求模型列表。';
+    status.textContent = '手动填写模型 ID，或点击「拉取模型」确认后请求列表。';
   }
 
-  async function load(interactive) {
+  async function load() {
     if (engine.value !== 'remote' || dialogSignal.aborted) return;
     const settings = {endpoint:endpoint.value.trim(), key:key.value.trim()};
-    if (!interactive && (request || !settings.endpoint)) return;
     request?.abort();
     request = new AbortController();
     const signal = AbortSignal.any([request.signal, dialogSignal]);
     status.textContent = '正在拉取模型…';
     setBusy(button, true);
     try {
-      const ids = await AI.listModels(settings, signal, interactive);
+      if (!await confirmAI(settings,'models',signal)) return reset();
+      const ids = await AI.listModels(settings, signal);
       if (signal.aborted) return;
       list.replaceChildren(...ids.map(id => new Option(id, id)));
       status.textContent = `已获取 ${ids.length} 个模型，输入关键词筛选。请选择支持对话的模型并测试连接。`;
@@ -151,13 +196,13 @@ function bindModelPicker(form, dialogSignal) {
 
   reset();
   for (const field of [endpoint, key, ...engine]) field.addEventListener('input', reset);
-  model.onfocus = () => load(false);
-  button.onclick = () => load(true);
+  button.onclick = load;
 }
 
 function readSettings(values) {
   const remote = values.engine === 'remote';
   return { remote, endpoint:values.endpoint.trim(), model:values.model.trim(), key:remote ? values.key.trim() : '',
+    rememberKey:!!values.rememberKey,
     autoTag:values.autoTag === 'off' ? 'off' : remote && values.autoTag === 'remote' ? 'remote' : 'local',
     prompt:values.prompt.trim() === AI.defaultPrompt ? '' : values.prompt.trim(), allowNewCategories:!!values.allowNewCategories,
     useFolderContext:remote && !!values.useFolderContext };
@@ -172,7 +217,7 @@ async function testConnection(value, button) {
   $('#error').textContent = '';
   setBusy(button,true);
   try {
-    await AI.authorize(settings);
+    if (!await confirmAI(settings,'test',signal)) { status.textContent = ''; return; }
     await AI.suggest(settings,[{ title:'示例网站',host:'example.com' }],['示例分类'],signal);
     status.textContent = '连接成功，模型返回格式正确';
   } catch (error) {
@@ -206,9 +251,10 @@ function startTagging(value, button, item) {
       const matches = Core.folderMatcher(values.folderQuery || '');
       const targets = items.filter(record => matches(record.folder) && (values.scope !== 'pending' || !record.tags.length));
       if (!targets.length) throw new Error('此位置没有符合当前打标范围的书签');
-      if (remote) await AI.authorize(settings);
+      const task = {...settings,extraPrompt:values.extraPrompt,useFolderContext:!!values.useFolderContext};
+      if (remote && !await confirmAI(task,'manual',signal,targets.length)) return;
       if (signal.aborted) return;
-      await runTagging(targets, {...settings,extraPrompt:values.extraPrompt,useFolderContext:!!values.useFolderContext}, values);
+      await runTagging(targets, task, values);
     }
   });
   const scope = form.elements.scope;
@@ -346,16 +392,16 @@ function preview(proposals, warning, existing) {
 }
 
 async function manageTabs() {
-  if (!Store.native) return show('标签页管理','<p class="hint">当前是网页演示。将 OpenTag 加载为浏览器扩展后，即可搜索并批量关闭当前窗口中的标签页。</p>');
+  if (!Store.native) return show('标签页管理','<p class="hint">当前是网页演示。加载为浏览器扩展后，可以将当前窗口的网页保存为书签或关闭重复标签页。</p>');
   if (!await chrome.permissions.request({permissions:['tabs']})) throw new Error('需要标签页访问权限才能查看和关闭标签页');
   const current = await chrome.tabs.getCurrent();
   const tabs = (await chrome.tabs.query({windowId:current.windowId})).filter(tab => tab.id !== current.id && !tab.pinned && tab.url && !tab.url.startsWith(chrome.runtime.getURL('')));
   if (!tabs.length) return show('标签页管理','<p class="muted">当前窗口没有可关闭的标签页。已排除固定标签页和插件页面。</p>');
   const form = show('标签页管理', `
-    <p class="hint">仅管理当前窗口，已排除固定标签页和本插件。关闭标签页不会删除书签。</p>
+    <p class="hint">点击书签图标收藏网页。仅在本机查看当前窗口的标题和网址，排除固定标签页和本插件。关闭标签页不会删除书签。</p>
     <input class="field" name="query" placeholder="搜索标签页标题或网址…">
     <div class="inline">${check('全选搜索结果','toggle')}<span class="grow"></span><button class="tool accent" id="dupe-tabs" type="button">选中多余重复页</button></div>
-    <div class="tab-scroll">${tabs.map(tab => `<div class="row">${check('','tabs',false,tab.id)}${details({...tab,host:tab.url})}${tab.audible ? '<span class="muted">播放中</span>' : ''}</div>`).join('')}</div>`, {
+    <div class="tab-scroll">${tabs.map(tab => `<div class="row">${check('','tabs',false,tab.id)}${details({...tab,host:tab.url})}${tab.audible ? '<span class="muted">播放中</span>' : ''}${Core.safeUrl(tab.url) ? small('save-tab','添加为书签','bookmark',tab.id) : ''}</div>`).join('')}</div>`, {
     label:'关闭所选', wide:true,
     submit(values, fields) {
       const ids = new Set(fields.getAll('tabs'));
@@ -378,6 +424,13 @@ async function manageTabs() {
         }
       });
     }
+  });
+  form.querySelectorAll('[data-action="save-tab"]').forEach(button => {
+    button.onclick = event => {
+      event.stopPropagation();
+      const tab = tabs.find(entry => entry.id === Number(button.dataset.value));
+      editBookmark(null, tab);
+    };
   });
   const boxes = $$('[name=tabs]');
   const toggle = form.elements.toggle;

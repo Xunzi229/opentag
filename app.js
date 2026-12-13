@@ -54,7 +54,8 @@ function renderNav() {
     navRow('other','未分类','folder','folder gray');
   $('#management').innerHTML = action('tabs','标签页管理','panels-top-left','nav-item') +
     `<button class="nav-item" data-action="bin">${icon('trash-2')}回收站<span class="count">${library.bin.length || ''}</span></button>`;
-  $('#ai-mode').textContent = config?.remote ? '模型模式' : '本地模式';
+  const paused = config?.autoTag === 'remote' && !config.autoApproved;
+  $('#ai-mode').textContent = config?.keyUnavailable ? '需填写密钥' : paused ? '需确认授权' : config?.remote ? '模型模式' : '本地模式';
 }
 
 const labelCounts = Core.labelCounts;

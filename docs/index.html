@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="OpenTag 是本地优先的 Chrome 书签管理扩展，支持拼音搜索、标签、查重和可选 AI 打标。A local-first bookmark manager for Chrome.">
+  <title>OpenTag · 智能书签管理</title>
+  <link rel="icon" href="logo.svg">
+  <link rel="stylesheet" href="site.css">
+  <script defer src="site.js"></script>
+</head>
+<body>
+  <header class="wrap">
+    <a class="brand" href="./"><img src="logo.svg" width="34" height="34" alt="">OpenTag</a>
+    <a href="privacy.html" data-en="Privacy">隐私政策</a>
+    <a href="https://github.com/Xunzi229/opentag/issues" data-en="Feedback ↗">反馈建议 ↗</a>
+    <a id="language" href="?lang=en" data-en="中文">English</a>
+  </header>
+  <main>
+    <section class="hero wrap">
+      <div>
+        <p class="eyebrow" data-en="BOOKMARKS FOR CHROME">CHROME 书签管理扩展</p>
+        <h1><span data-en="Saved it?">收藏过，</span><br><em data-en="Find it again.">就能找到。</em></h1>
+        <p data-en="Search titles, tags and notes from any tab. OpenTag organizes bookmarks locally, with optional AI from a provider you choose.">记得标签，忘了标题？按下快捷键，用标签、备注或拼音找回网页。默认在本地整理，也可以接入你选择的 AI 模型。</p>
+        <div class="actions"><a class="primary" href="#install" data-en="Install OpenTag ↓">安装 OpenTag ↓</a><a href="https://github.com/Xunzi229/opentag" data-en="View source ↗">查看源码 ↗</a></div>
+      </div>
+      <img class="art" src="art.svg" alt="">
+    </section>
+    <section class="tour" id="tour">
+      <h2 data-en="Inside OpenTag">看看 OpenTag 怎么用</h2>
+      <div class="choices">
+        <button aria-pressed="true" data-image="01-library" data-en="Library">书签总览</button>
+        <button aria-pressed="false" data-image="02-tagging" data-en="Tag preview">打标预览</button>
+        <button aria-pressed="false" data-image="03-search" data-en="Quick search">快捷搜索</button>
+        <button aria-pressed="false" data-image="04-labels" data-en="Labels">标签管理</button>
+        <button aria-pressed="false" data-image="05-duplicates" data-en="Duplicates">重复书签</button>
+      </div>
+      <img id="screen" src="images/01-library.png" width="1280" height="800" alt="书签总览">
+      <p data-en="Demo bookmarks · The extension interface is in Simplified Chinese.">截图使用演示书签，不包含个人数据。</p>
+    </section>
+    <section class="wrap guide" id="install">
+      <h2 data-en="Install from source">从源码安装</h2>
+      <ol>
+        <li><a href="https://github.com/Xunzi229/opentag/archive/refs/heads/main.zip" data-en="Download the source ZIP">下载源码 ZIP</a><span data-en=" and extract it to a permanent folder.">，解压到准备长期保留的目录。</span></li>
+        <li><span data-en="Open ">打开 </span><code>chrome://extensions/</code><span data-en=" and enable Developer mode.">，开启「开发者模式」。</span></li>
+        <li><span data-en="Choose Load unpacked and select the folder containing ">选择「加载已解压的扩展程序」，选中含 </span><code>manifest.json</code><span data-en="."> 的文件夹。</span></li>
+      </ol>
+      <details><summary data-en="How do I open quick search?">如何呼出快捷搜索？</summary><p data-en="Use Ctrl + Shift + F (Control + Shift + F on macOS). If it is taken, change it at chrome://extensions/shortcuts.">默认按 Ctrl + Shift + F（macOS 使用 Control）。如遇冲突，请在 chrome://extensions/shortcuts 中调整。</p></details>
+      <details><summary data-en="Do I need an AI account?">不配置 AI 可以用吗？</summary><p data-en="Yes, you can use local rules without an account. Optional model services may charge fees. Review the destination and data before agreeing to a transfer.">本地规则无需注册账号。使用可选 AI 前请确认接收方与发送内容，第三方模型服务可能收费。</p></details>
+      <details><summary data-en="What happens to my bookmarks?">数据存在哪里？</summary><p data-en="Edits change your browser bookmarks. Labels and notes stay in this profile. Back up bookmarks before bulk changes; uninstalling removes extension metadata.">编辑会修改浏览器书签，标签和备注保存在当前浏览器配置中。批量操作前请备份；卸载扩展会清除扩展数据。</p></details>
+    </section>
+  </main>
+  <footer class="wrap"><strong>OpenTag</strong><a href="privacy.html" data-en="Privacy & limited use">隐私政策与有限使用声明</a><a href="https://github.com/Xunzi229/opentag/issues">GitHub Issues ↗</a></footer>
+</body>
+</html>

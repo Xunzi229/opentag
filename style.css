@@ -58,6 +58,9 @@ nav { overflow: auto; padding-top: 17px; scrollbar-width: thin; scrollbar-color:
 #utilities { margin-top: auto; padding-top: 14px; padding-bottom: 14px; }
 .settings { margin-top: 10px; position: relative; }
 .settings:before { content: ''; position: absolute; top: -6px; left: 12px; right: 12px; border-top: 1px solid var(--line); }
+.feedback { align-items: center; }
+.feedback [data-icon="external-link"] { margin-left: auto; }
+.feedback [data-icon="external-link"] .icon { width: 15px; height: 15px; }
 .mode { margin-left: auto; font-size: 11px; padding: 3px 7px; border-radius: 6px; background: #f1f4f9; color: #717e97; }
 #shortcut-warning, .hint.shortcut-alert { background: #fff3db; color: #925607; }
 .shortcut-binding { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; border-radius: 12px; background: var(--tint); }
