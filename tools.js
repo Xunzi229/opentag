@@ -109,7 +109,7 @@ async function testConnection(value, button) {
   const status = $('#test-status');
   status.textContent = '连接中…';
   $('#error').textContent = '';
-  button.disabled = true;
+  setBusy(button,true);
   try {
     await AI.authorize(settings);
     await AI.suggest(settings,[{ title:'示例网站',host:'example.com' }],['示例分类'],signal);
@@ -117,7 +117,7 @@ async function testConnection(value, button) {
   } catch (error) {
     status.textContent = '';
     if (!signal.aborted) report(error);
-  } finally { button.disabled = false; }
+  } finally { setBusy(button,false); }
 }
 
 function startTagging(value, button, item) {
@@ -207,7 +207,6 @@ function preview(proposals, warning, existing) {
     <div class="preview-tools">${folderInput}<div class="inline">${check('全选当前结果','toggle',true)}<span class="grow"></span><span class="muted" id="preview-count" aria-live="polite"></span></div></div>
     ${proposals.map(({item,tags,category,note,hasSuggestion}, index) => `<div class="preview stack" data-index="${index}">
       <div class="row">${check('','apply',hasSuggestion)}${siteIcon(item)}${details(item)}<span class="new-category" hidden>新分类</span></div>
-      ${folderLine(item)}
       ${hasSuggestion ? '' : '<span class="muted">未提取到可靠标签，默认跳过。可手动补充后勾选。</span>'}
       <div class="row"><input aria-label="分类" class="field" name="category" list="preview-categories" maxlength="40" placeholder="未分类" value="${esc(category)}">
         <textarea aria-label="标签" class="field" rows="1" name="tags" placeholder="输入标签，用逗号分隔">${esc(tags.join('，'))}</textarea></div>

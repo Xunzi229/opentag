@@ -1,7 +1,8 @@
 const QuickSearch = (() => {
   const standalone = document.body.classList.contains('quick-window');
-  const source = new URLSearchParams(location.search).get('source');
-  if (standalone && source !== null) document.body.classList.add('detached');
+  const embedded = standalone && window !== window.top;
+  const source = embedded ? null : new URLSearchParams(location.search).get('source');
+  let overlayPort;
   const panel = document.createElement(standalone ? 'section' : 'dialog');
   panel.className = 'quick-panel';
   panel.setAttribute('aria-label','快捷搜索书签');
@@ -67,7 +68,7 @@ const QuickSearch = (() => {
   }
 
   async function show() {
-    if (!standalone && document.querySelector('dialog[open]')) return;
+    if (!standalone && panel.open) return;
     const current = ++request;
     opening = false;
     items = [];
@@ -89,7 +90,8 @@ const QuickSearch = (() => {
 
   function dismiss() {
     request++;
-    if (standalone) window.close();
+    if (overlayPort) overlayPort.postMessage('close');
+    else if (standalone) window.close();
     else panel.close();
   }
 
@@ -136,8 +138,28 @@ const QuickSearch = (() => {
     if (row) openResult(Number(row.dataset.index));
   });
   panel.querySelector('button').onclick = dismiss;
-  if (standalone) show();
-  else {
+  if (embedded) {
+    window.addEventListener('message', async event => {
+      if (event.source !== parent || event.data?.type !== 'opentag-quick' || !event.ports[0] || overlayPort) return;
+      const allowed = await chrome.runtime.sendMessage({type:'authorize-quick', token:event.data.token});
+      if (!allowed) return;
+      overlayPort = event.ports[0];
+      overlayPort.onmessage = () => show();
+      overlayPort.postMessage('ready');
+    });
+  } else if (standalone) {
+    if (source !== null) window.addEventListener('blur', () => {
+      if (!opening) dismiss();
+    });
+    show();
+  } else {
+    if (Store.native) chrome.tabs.getCurrent().then(tab => {
+      chrome.runtime.onMessage.addListener((message, sender, respond) => {
+        if (message?.type !== 'show-quick' || message.tabId !== tab?.id || sender.id !== chrome.runtime.id) return;
+        show();
+        respond(true);
+      });
+    });
     document.querySelector('#quick-trigger').onclick = show;
     panel.onclick = event => { if (event.target === panel) dismiss(); };
   }

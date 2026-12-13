@@ -69,7 +69,7 @@
         <div class="inline"><button type="button" class="btn primary" id="shortcut-edit">${icon('external-link',16)}修改快捷键</button>
           <button type="button" class="btn secondary" id="shortcut-test">测试快捷键</button></div>
         <p class="hint" id="shortcut-result" role="status" hidden></p>
-        <p class="muted">浏览器在前台时生效，不依赖网页脚本。如果没有弹窗，请检查输入法简繁切换、系统快捷键或其他扩展是否占用了该组合。</p>`
+        <p class="muted">浏览器在前台时生效。普通网页显示居中浮层，受限页面使用独立窗口。如果没有弹窗，请检查输入法简繁切换、系统快捷键或其他扩展是否占用了该组合。</p>`
         : '<p class="hint">演示模式仅支持在本页试用默认组合。安装扩展后可在浏览器中修改和测试快捷键。</p>'}`);
     refreshShortcut();
     if (!Store.native) return;

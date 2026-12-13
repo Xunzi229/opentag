@@ -1,5 +1,5 @@
 chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
-importScripts('core.js', 'store.js', 'ai.js', 'auto-tag.js');
+importScripts('core.js', 'store.js', 'ai.js', 'auto-tag.js', 'quick-overlay.js');
 
 chrome.action.onClicked.addListener(async () => {
   const url = chrome.runtime.getURL('index.html');
@@ -10,31 +10,40 @@ chrome.action.onClicked.addListener(async () => {
 });
 
 let opening = false;
+let pendingOverlay;
+
+async function showInTab(tab) {
+  if (tab.url?.startsWith(chrome.runtime.getURL('index.html'))) {
+    return chrome.runtime.sendMessage({type:'show-quick', tabId:tab.id});
+  }
+  if (tab.url && !/^https?:/.test(tab.url)) return false;
+  pendingOverlay = {tabId:tab.id, token:crypto.randomUUID()};
+  try {
+    const [injection] = await chrome.scripting.executeScript({
+      target: {tabId:tab.id}, func: mountQuickOverlay,
+      args: [chrome.runtime.getURL('quick.html'), pendingOverlay.token]
+    });
+    return injection?.result;
+  } finally {
+    pendingOverlay = null;
+  }
+}
 
 async function openQuickSearch(tab) {
-  if (opening || !tab?.active) return;
+  if (opening || !tab?.active || tab.url?.startsWith(chrome.runtime.getURL('quick.html'))) return;
   opening = true;
   try {
-    const tabId = tab.id;
-    const windowId = tab.windowId;
-    if (chrome.action.openPopup) {
-      try {
-        await chrome.action.setPopup({ tabId, popup: 'quick.html' });
-        await chrome.action.openPopup({ windowId });
-        return;
-      } catch {
-        if (!(await chrome.tabs.get(tabId)).active) return;
-      } finally {
-        await chrome.action.setPopup({ tabId, popup: '' }).catch(() => {});
-      }
-    }
+    if (await showInTab(tab).catch(() => false)) return;
+    const current = await chrome.tabs.get(tab.id).catch(() => null);
+    if (!current?.active) return;
+    const windowId = current.windowId;
     const parent = await chrome.windows.get(windowId);
-    const width = Math.min(590, parent.width);
+    const width = Math.min(820, parent.width);
     const height = Math.min(570, parent.height);
     await chrome.windows.create({
       url: chrome.runtime.getURL(`quick.html?source=${windowId}`), type: 'popup', focused: true,
       width, height, left: parent.left + Math.round((parent.width - width) / 2),
-      top: parent.top + Math.round((parent.height - height) / 3)
+      top: parent.top + Math.round((parent.height - height) / 2)
     });
   } finally {
     opening = false;
@@ -58,7 +67,15 @@ async function openBookmark({id, url, windowId}) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
-  if (message?.type !== 'open-bookmark' || sender.id !== chrome.runtime.id || !sender.url?.startsWith(chrome.runtime.getURL(''))) return;
-  openBookmark(message).then(respond, () => respond(false));
+  if (sender.id !== chrome.runtime.id || !sender.url?.startsWith(chrome.runtime.getURL(''))) return;
+  if (message?.type === 'authorize-quick') {
+    const allowed = !!pendingOverlay && sender.frameId > 0 && sender.tab?.id === pendingOverlay.tabId &&
+      sender.url === chrome.runtime.getURL('quick.html') && message.token === pendingOverlay.token;
+    if (allowed) pendingOverlay = null;
+    respond(allowed);
+    return;
+  }
+  if (message?.type !== 'open-bookmark') return;
+  openBookmark({...message, windowId:message.windowId ?? sender.tab?.windowId}).then(respond, () => respond(false));
   return true;
 });

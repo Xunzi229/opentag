@@ -1,11 +1,11 @@
-.quick-window { width: 552px; margin: 0; background: white; }
-.quick-window.detached { width: 100%; }
+.quick-window { margin: 0; background: white; }
+.quick-window .quick-panel { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; height: 100dvh; }
 .quick-panel, .quick-panel * { box-sizing: border-box; }
 .quick-panel {
   padding: 0; border: 0; background: white; color: #1d2841; overflow: hidden;
   font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
-dialog.quick-panel { width: min(606px, 94vw); max-height: 92dvh; border-radius: 19px; }
+dialog.quick-panel { width: min(820px, 94vw); max-height: 92dvh; border-radius: 19px; }
 .quick-panel .icon { flex: none; stroke: currentColor; stroke-width: 1.85; stroke-linecap: round; stroke-linejoin: round; fill: none; }
 .quick-head, .quick-item, .quick-foot, .quick-foot span { display: flex; align-items: center; }
 .quick-head { padding: 18px 20px; gap: 13px; color: #465af4; border-bottom: 1px solid #e6eaf4; }
@@ -13,9 +13,9 @@ dialog.quick-panel { width: min(606px, 94vw); max-height: 92dvh; border-radius: 
 #quick-input::placeholder { color: #949eb3; }
 #quick-trigger kbd:hover, .quick-head button:hover { color: #465af4; border-color: #b8c5fc; }
 .quick-panel kbd, .quick-head button { color: #65718a; font: 12px/18px 'Segoe UI',sans-serif; border: 1px solid #dfe4ef; background: white; padding: 0 5px; border-radius: 5px; }
-.quick-head button { cursor: pointer; padding: 2px 7px; }
+.quick-head button { cursor: pointer; padding: 4px 9px; border-radius: 7px; }
 #quick-status { color: #79849b; padding: 12px 21px 8px; font-size: 12px; }
-#quick-list { overflow-y: auto; max-height: 364px; padding: 0 9px; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #dfe4ef transparent; }
+#quick-list { overflow-y: auto; padding: 0 9px; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #dfe4ef transparent; }
 dialog #quick-list { max-height: min(420px, 92dvh - 165px); }
 .quick-item { gap: 9px; cursor: pointer; padding: 9px 12px; border-radius: 10px; }
 .quick-item[aria-selected=true] { background: #edf1ff; color: #354dd9; }
@@ -23,13 +23,13 @@ dialog #quick-list { max-height: min(420px, 92dvh - 165px); }
 .quick-item .initial { display: grid; place-items: center; background: #f4f6ff; border-radius: 7px; color: #465af4; }
 .quick-item .icon { fill: #ffbf37; color: #ffb831; }
 .quick-label { flex: 1; min-width: 0; }
-.quick-label strong, .quick-label span, .quick-tag { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quick-label strong, .quick-tag { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quick-label strong { font-size: 14px; font-weight: 600; }
-.quick-label span { color: #77849c; margin-top: 2px; font-size: 12px; }
-.quick-tag { max-width: 90px; font-size: 11.5px; background: #f3f5fb; border-radius: 6px; padding: 2px 7px; color: #687697; }
+.quick-label span { display: block; color: #596b89; margin-top: 2px; font-size: 12px; overflow-wrap: anywhere; }
+.quick-tag { max-width: min(130px, 16vw); font-size: 11.5px; background: #f3f5fb; border-radius: 6px; padding: 2px 7px; color: #687697; }
 .quick-item[aria-selected=true] .quick-tag { color: #4a5edc; background: white; }
-.quick-enter { visibility: hidden; color: #465af4; font-size: 19px; }
-.quick-item[aria-selected=true] .quick-enter { visibility: visible; }
+.quick-enter { opacity: 0; color: #465af4; font-size: 19px; }
+.quick-item[aria-selected=true] .quick-enter { opacity: 1; }
 .quick-foot { gap: 18px; margin-top: 10px; padding: 12px 20px; border-top: 1px solid #e9ecf4; color: #748199; background: #fafbfe; font-size: 12px; }
 .quick-foot span { gap: 5px; }
 .quick-foot span:first-child { margin-right: auto; font-weight: 600; color: #52617f; }

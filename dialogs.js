@@ -3,7 +3,7 @@ const option = (value, label, current) => `<option value="${esc(value)}" ${value
 const categories = (current = '', batch = false) => `<select name="category" class="field">${batch ? option('','保持不变','') : ''}${option(batch ? 'clear' : '','未分类',current)}${library.categories.map(name => option(batch ? 'cat:' + name : name,name,current)).join('')}</select>`;
 const check = (label, name, checked = false, value = 'on') => `<label class="inline"><input type="checkbox" name="${name}" value="${esc(value)}" ${checked ? 'checked' : ''}>${esc(label)}</label>`;
 const selectedItems = () => visible.filter(item => selected.has(item.id));
-const details = item => `<div class="grow"><strong class="truncate">${esc(item.title || item.url)}</strong><div class="muted truncate">${esc(item.host || item.url)}</div></div>`;
+const details = item => `<div class="grow"><strong class="truncate">${esc(item.title || item.url)}</strong><div class="muted truncate">${esc(item.host || item.url)}</div>${item.folder ? folderLine(item) : ''}</div>`;
 let controller;
 
 function show(title, body, { submit, label = '保存', extra = '', danger = false, wide = false, cancel = '取消' } = {}) {
@@ -24,10 +24,10 @@ function show(title, body, { submit, label = '保存', extra = '', danger = fals
     $('#error').textContent = '';
     const fields = new FormData(form);
     const send = form.querySelector('[type=submit]');
-    send.disabled = true;
+    setBusy(send,true);
     try { await submit(Object.fromEntries(fields), fields, signal); }
     catch (error) { if (!signal.aborted) report(error); }
-    finally { form.busy = false; send.disabled = false; }
+    finally { form.busy = false; setBusy(send,false); }
   };
   return form;
 }
@@ -105,13 +105,13 @@ function batchEdit() {
 function deleteBookmarks(items) {
   const editable = items.filter(item => !item.readOnly);
   if (!editable.length) return notify('选中的书签均为只读');
-  const summary = editable.slice(0, 6).map(item => `<div class="row">${siteIcon(item)}${details(item)}</div>`).join('');
+  const summary = editable.map(item => `<div class="row">${siteIcon(item)}${details(item)}</div>`).join('');
   const ids = new Set(editable.map(item => item.id));
   const completeGroups = Core.duplicates(library.items).filter(group => group.every(item => ids.has(item.id))).length;
   show(`删除 ${editable.length} 个书签？`, `
     ${completeGroups ? `<p class="danger">包含 ${completeGroups} 组重复书签的全部副本，删除后这些网址将不再保留。请确认选择。</p>` : ''}
     <p class="hint">${Store.native ? '将从浏览器移除这些书签，变更可能同步到其他设备。可在本机 OpenTag 回收站恢复。' : '当前为演示模式，只会删除演示书签。'}${items.length !== editable.length ? '已跳过只读项。' : ''}</p>
-    <div>${summary}${editable.length > 6 ? `<p class="muted">另有 ${editable.length - 6} 个书签</p>` : ''}</div>`, {
+    <div>${summary}</div>`, {
     label: '确认删除', danger: true,
     async submit() {
       const count = await Store.remove(editable);
@@ -189,7 +189,7 @@ function filterTags() {
   if (!list.length && !state.filters.length) return show('标签筛选','<p class="muted">当前分类还没有标签，可先使用智能打标或编辑书签。</p>');
   const choices = new Set(state.filters);
   const form = show('标签筛选', `<p class="muted">同时匹配所有选中的标签</p>
-    <input class="field" name="query" placeholder="查找标签，支持全拼和首字母…"><div class="wrap">${list.map(([name,count]) => `<button type="button" class="choice ${choices.has(name) ? 'active' : ''}" data-tag="${esc(name)}"><span class="truncate">${esc(name)}</span>${count}</button>`).join('')}</div>`, {
+    <input class="field" name="query" placeholder="查找标签，支持全拼和首字母…"><div class="wrap">${list.map(([name,count]) => `<button type="button" class="choice ${choices.has(name) ? 'active' : ''}" aria-pressed="${choices.has(name)}" data-tag="${esc(name)}"><span class="truncate">${esc(name)}</span>${count}</button>`).join('')}</div>`, {
     label:'应用筛选', extra: '<button type="button" class="tool accent" id="reset">重置</button><span class="grow"></span>',
     submit() { state.filters = [...choices]; selected.clear(); state.limit = 90; modal.close(); render(); }
   });
@@ -197,12 +197,17 @@ function filterTags() {
     const matches = Core.textMatcher(event.target.value);
     $$('.choice').forEach(button => { button.hidden = !matches(button.dataset.tag); });
   };
+  function updateChoice(button) {
+    const active = choices.has(button.dataset.tag);
+    button.classList.toggle('active',active);
+    button.setAttribute('aria-pressed',String(active));
+  }
   $$('.choice').forEach(button => button.onclick = () => {
     const tag = button.dataset.tag;
     if (choices.has(tag)) choices.delete(tag); else choices.add(tag);
-    button.classList.toggle('active',choices.has(tag));
+    updateChoice(button);
   });
-  $('#reset').onclick = () => { choices.clear(); $$('.choice').forEach(button => button.classList.remove('active')); };
+  $('#reset').onclick = () => { choices.clear(); $$('.choice').forEach(updateChoice); };
 }
 
 function manager(kind = 'tag') {
