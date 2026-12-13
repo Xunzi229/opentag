@@ -1,3 +1,8 @@
+function folderContextOption(enabled, scope) {
+  return `<div>${check('允许 AI 参考书签目录与同目录标题','useFolderContext',enabled)}
+    <p class="muted">${scope}额外发送直属文件夹名和本次打标范围内同目录的最多 3 个参考标题，帮助识别“用户中心”等模糊页面。不会发送完整路径或未参与打标的书签。</p></div>`;
+}
+
 function aiSettings() {
   const local = !config.remote;
   const automatic = config.autoTag || 'local';
@@ -22,8 +27,10 @@ function aiSettings() {
     <p class="hint" id="privacy"></p>
     </div>
     <div id="prompt-options" class="stack" hidden>
+      <p class="hint">AI 会同时提取品牌、功能等具体标签和用途、别称、缩写等检索词，合并去重后保存为标签。</p>
+      ${folderContextOption(config.useFolderContext, '开启后，手动和后台 AI 打标会')}
       <div class="inline"><label for="prompt" class="grow">默认打标提示词</label><button type="button" class="tool accent" id="reset-prompt">${icon('rotate-ccw',15)}恢复默认</button></div>
-      <textarea class="field prompt-text" id="prompt" name="prompt" rows="10" maxlength="4000" placeholder="留空使用默认提示词">${esc(config.prompt || AI.defaultPrompt)}</textarea>
+      <textarea class="field prompt-text" id="prompt" name="prompt" rows="10" maxlength="4000" placeholder="留空使用默认提示词">${esc(AI.effectivePrompt(config.prompt))}</textarea>
       <p class="muted">可指定关注的领域、标签粒度、语言和命名习惯。输出格式由插件处理，无需编写 JSON。请勿在提示词里填写密钥或隐私信息。</p>
       ${check('允许 AI 建议新分类','allowNewCategories',config.allowNewCategories !== false)}
       <p class="hint">标签始终可以自由生成。关闭此选项只限制分类。手动打标需预览确认，后台 AI 打标会直接创建允许的新分类。提示词只在 AI 模型模式生效。</p>
@@ -52,17 +59,18 @@ function aiSettings() {
   });
   function update() {
     const remote = form.elements.engine.value === 'remote';
+    const context = remote && form.elements.useFolderContext.checked;
     const auto = form.elements.autoTag;
     auto.querySelector('[value=remote]').disabled = !remote;
     if (!remote && auto.value === 'remote') auto.value = 'local';
     const hints = {
       local: '根据标题、域名和所在文件夹提取标签，不上传数据。' + (remote ? '' : '如需后台使用 AI，请先在「连接与模式」选择 AI 模型。'),
-      remote: '保存后，插件会自动将新书签的标题、域名、分类名称和提示词发送给所选模型，可能产生费用。浏览器同步的书签也可能触发打标。',
+      remote: `保存后，插件会自动将新书签的标题、域名、分类名称和提示词发送给所选模型。${context ? '还会发送直属目录名和同批同目录参考标题。' : ''}可能产生费用。浏览器同步的书签也可能触发打标。`,
       off: '新增书签将保留你填写的内容，不再触发后台打标。'
     };
     $('#auto-info').textContent = Store.native ? hints[auto.value] : '演示页面无法监听浏览器书签。请在扩展中设置后台打标。';
     $('#remote').hidden = !remote;
-    $('#privacy').textContent = remote ? '测试会发送提示词和示例数据。打标时发送提示词、书签标题、域名和分类名称，不发送完整网址、文件夹、备注或页面内容。' : '按标题、域名和文件夹提取关键词，不调用 AI，也不发送任何书签信息。';
+    $('#privacy').textContent = remote ? `测试会发送提示词和示例数据。打标时发送提示词、标题、域名和分类名称。${context ? '已允许发送直属目录名和同目录参考标题。' : '默认不发送目录信息。'}不发送完整网址、备注或页面内容。` : '按标题、域名和文件夹提取关键词，不调用 AI，也不发送任何书签信息。';
     $('#test-status').textContent = '';
   }
   form.oninput = update;
@@ -87,6 +95,7 @@ function aiSettings() {
     form.elements.prompt.focus();
   };
   form.elements.endpoint.addEventListener('input', () => {
+    form.elements.useFolderContext.checked = false;
     const reset = form.elements.autoTag.value === 'remote';
     if (reset) form.elements.autoTag.value = 'local';
     if (reset || form.elements.key.value) notify(reset ? '接口已更改，密钥已清空，自动打标已切换为本地规则' : '接口地址已更改，请重新填写对应的密钥');
@@ -99,7 +108,8 @@ function readSettings(values) {
   const remote = values.engine === 'remote';
   return { remote, endpoint:values.endpoint.trim(), model:values.model.trim(), key:remote ? values.key.trim() : '',
     autoTag:values.autoTag === 'off' ? 'off' : remote && values.autoTag === 'remote' ? 'remote' : 'local',
-    prompt:values.prompt.trim() || AI.defaultPrompt, allowNewCategories:!!values.allowNewCategories };
+    prompt:values.prompt.trim() === AI.defaultPrompt ? '' : values.prompt.trim(), allowNewCategories:!!values.allowNewCategories,
+    useFolderContext:remote && !!values.useFolderContext };
 }
 
 async function testConnection(value, button) {
@@ -134,7 +144,8 @@ function startTagging(value, button, item) {
     ${state.folderId ? `<div class="muted">当前位置：${esc(locationName())}</div>` : ''}
     ${items.length > 1 ? `<label>按书签位置缩小范围${folderInput}</label>` : folderLine(items[0])}
     <label>打标范围<select name="scope" class="field"></select></label>
-    ${remote ? `<label>本次补充要求（可选）<textarea class="field" name="extraPrompt" rows="2" maxlength="1000" placeholder="例如：区分研发、测试和生产环境，保留项目英文名。"></textarea></label>
+    ${remote ? `${folderContextOption(settings.useFolderContext, '仅本次任务')}
+      <label>本次补充要求（可选）<textarea class="field" name="extraPrompt" rows="2" maxlength="1000" placeholder="例如：区分研发、测试和生产环境，保留项目英文名。"></textarea></label>
       <p class="muted">仅本次生效。${settings.allowNewCategories === false ? '只用已有分类' : '可建议新分类'}，标签自由生成。长期偏好可在「AI 设置 → 打标提示词」修改。</p>` : ''}
     ${check('追加标签（取消勾选将替换原标签）','keepTags',true)}
     ${check('保留已有分类，只为未分类书签分配分类','keepCategory',true)}
@@ -146,7 +157,7 @@ function startTagging(value, button, item) {
       if (!targets.length) throw new Error('此位置没有符合当前打标范围的书签');
       if (remote) await AI.authorize(settings);
       if (signal.aborted) return;
-      await runTagging(targets, {...settings,extraPrompt:values.extraPrompt}, values);
+      await runTagging(targets, {...settings,extraPrompt:values.extraPrompt,useFolderContext:!!values.useFolderContext}, values);
     }
   });
   const scope = form.elements.scope;
@@ -169,6 +180,7 @@ async function runTagging(items, settings, options) {
   const existing = [...library.categories];
   const names = new Set(existing);
   const preferredTag = Core.tagSpelling(library.items);
+  const context = settings.useFolderContext ? AI.folderContext(items) : null;
   const size = settings.remote ? 8 : 100;
   let warning = '';
   for (let offset = 0; offset < items.length; offset += size) {
@@ -177,7 +189,7 @@ async function runTagging(items, settings, options) {
     $('#progress').textContent = `已处理 ${offset} / ${items.length} 个书签`;
     $('progress').value = offset / items.length;
     try {
-      const answers = settings.remote ? await AI.suggest(settings,batch,[...names],signal) : batch.map(item => Core.localSuggestion(item,existing));
+      const answers = settings.remote ? await AI.suggest(settings,batch,[...names],signal,context) : batch.map(item => Core.localSuggestion(item,existing));
       batch.forEach((item, index) => {
         const answer = answers[index];
         const category = (options.keepCategory && item.category) || answer.category || item.category;
