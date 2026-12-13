@@ -21,3 +21,7 @@
 **可选 AI**：在「AI 设置」中配置模型。授权后，书签标题、域名等信息会发送给你选择的服务。后台 AI 打标需单独开启。
 
 **更新时不要卸载**：用新版文件覆盖原目录，再点击「重新加载」。卸载会清除本地标签、备注和回收站数据。
+
+## License
+
+OpenTag 暂未指定开源许可证。第三方组件遵循各自的许可证：[Lucide](assets/LUCIDE-LICENSE.txt)、[Simple Icons](assets/SIMPLE-ICONS-LICENSE.md)、[pinyin-pro](assets/PINYIN-PRO-LICENSE.txt)。
