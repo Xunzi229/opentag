@@ -216,6 +216,18 @@ const Store = (() => {
     });
   }
 
+  async function modelListConsent(value) {
+    const name = 'modelListConsent';
+    if (native) {
+      if (value === null) return chrome.storage.local.remove(name);
+      if (value !== undefined) return chrome.storage.local.set({[name]:value});
+      return (await chrome.storage.local.get(name))[name];
+    }
+    if (value === null) return sessionStorage.removeItem(name);
+    if (value !== undefined) return sessionStorage.setItem(name,value);
+    return sessionStorage.getItem(name);
+  }
+
   function watch(refresh) {
     if (native) {
       const api = chrome.bookmarks;
@@ -224,5 +236,5 @@ const Store = (() => {
     } else window.addEventListener('storage', refresh);
   }
 
-  return { native, load, snapshot, change, patch, recordOpen, edit, remove, restore, settings, watch };
+  return { native, load, snapshot, change, patch, recordOpen, edit, remove, restore, settings, modelListConsent, watch };
 })();

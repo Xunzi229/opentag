@@ -82,6 +82,10 @@ const AI = (() => {
     if (Store.native && !await chrome.permissions.request(hostAccess(target))) throw new Error('未获得访问该模型服务的权限');
   }
 
+  async function hasAccess(target) {
+    return !Store.native || chrome.permissions.contains(hostAccess(target));
+  }
+
   async function listModels(config, signal) {
     const target = apiUrl(config, 'models');
     signal.throwIfAborted();
@@ -167,5 +171,5 @@ const AI = (() => {
     return parseAnswers(result,items.length,categories,config.allowNewCategories !== false);
   }
 
-  return {defaultPrompt, effectivePrompt, apiUrl, endpoint, permission, authorize, listModels, folderContext, suggest};
+  return {defaultPrompt, effectivePrompt, apiUrl, endpoint, permission, authorize, hasAccess, listModels, folderContext, suggest};
 })();

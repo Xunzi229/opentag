@@ -26,7 +26,7 @@
       <h2>2. 何时向谁发送数据</h2>
       <p>AI 请求由浏览器直连你指定的服务，不经过 OpenTag 服务器。远程地址必须使用 HTTPS；只有本机 localhost 和 127.0.0.1 支持 HTTP。请求可附带所填 API Key 作为认证凭据。服务可能接收 IP 地址等连接信息，按其政策留存数据或收费。请先检查服务商的数据用途与保留期限。</p>
       <ul>
-        <li><strong>拉取模型：</strong>确认后请求模型列表，不发送提示词或书签。</li>
+        <li><strong>拉取模型：</strong>仅在手动点击时请求列表，不发送提示词或书签。默认逐次确认。可勾选「记住此授权」，仅在本机保留最近授权的列表地址与是否附带密钥的组合摘要，不额外保存密钥。对相同地址且密钥使用方式不变的后续拉取不再询问；如使用密钥，每次附带当前填写的密钥。可在 AI 设置中点击「恢复拉取模型时的授权询问」。此授权不适用于其他操作。</li>
         <li><strong>测试连接：</strong>确认后发送模型名称、提示词和固定示例，不发送真实书签。</li>
         <li><strong>手动打标：</strong>逐次确认后发送模型名称、提示词、本次补充要求、批内序号、标题（最多 180 个字符）、域名及参考分类名称（可能包括前批建议）。预览后再决定是否写入。</li>
         <li><strong>后台 AI：</strong>单独开启并确认后，自动发送新增无标签书签的上述打标数据，包括可能同步进来的书签，不再逐条确认，结果直接写入。关闭或改回本地模式可停止后续自动发送。</li>
@@ -54,7 +54,7 @@
       <h2>2. Transfers and recipients</h2>
       <p>Requests go directly to your chosen service, not through an OpenTag server. Remote endpoints require HTTPS. HTTP is allowed only for localhost and 127.0.0.1. If supplied, the API key authenticates requests. The provider may receive connection details such as your IP address, retain data under its own policy and charge fees. Check its purposes and retention terms first.</p>
       <ul>
-        <li><strong>Model list:</strong> after confirmation, only a list request, without prompts or bookmarks.</li>
+        <li><strong>Model list:</strong> only requested on click, without prompts or bookmarks. Each request requires confirmation by default. You can opt to remember the last approval locally as a hash of the list URL and whether a key is used, without storing another copy of the key. Subsequent clicks skip confirmation only for that URL and the same key-use mode, sending the current key when applicable. Reset this approval in AI settings. Other actions are not covered.</li>
         <li><strong>Connection test:</strong> after confirmation, the model name, prompt and fixed examples, not real bookmarks.</li>
         <li><strong>Manual tagging:</strong> after confirmation for each task, the model name, prompts, extra instructions, batch indices, titles (up to 180 characters), domains and category names, possibly including earlier suggestions. Review results before applying.</li>
         <li><strong>Background AI:</strong> after separate opt-in, new untagged bookmarks, potentially including synced ones, are processed using the same tagging fields without individual prompts. Results are applied automatically. Switch to local rules or turn it off to stop future transfers.</li>

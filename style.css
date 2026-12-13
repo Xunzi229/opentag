@@ -193,6 +193,15 @@ label .field { margin-top: 5px; }
 .field:disabled { background: #f4f6fb; }
 .model-picker { display: flex; align-items: center; gap: 10px; margin: 5px 0; }
 .model-picker .btn { flex: none; padding-inline: 12px; }
+.model-combo { position: relative; }
+#model-id { padding-right: 40px; }
+#toggle-models { position: absolute; right: 4px; top: 50%; translate: 0 -50%; color: var(--text); }
+#model-id[aria-expanded=true] + button .icon { transform: rotate(180deg); }
+#model-list { position: absolute; z-index: 2; inset: calc(100% + 4px) 0 auto; overflow-y: auto; overscroll-behavior: contain; padding: 4px; background: white; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 24px #21326020; }
+#model-list.above { top: auto; bottom: calc(100% + 4px); }
+#model-list > div { padding: 7px 10px; overflow-wrap: anywhere; border-radius: 6px; }
+#model-list [role=option] { cursor: pointer; }
+#model-list [role=option]:hover, #model-list [aria-selected=true] { color: var(--blue); background: var(--tint); }
 .grow { flex: 1; min-width: 0; }
 .inline { flex-wrap: wrap; }
 .hint, .muted { font-size: 13px; line-height: 1.7; color: #748097; overflow-wrap: anywhere; }

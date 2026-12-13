@@ -1,5 +1,15 @@
 async function confirmAI(settings, purpose, signal, count) {
   const target = purpose === 'models' ? AI.apiUrl(settings, 'models') : AI.endpoint(settings);
+  let scope;
+  if (purpose === 'models') {
+    const data = new TextEncoder().encode(JSON.stringify([target.href, Boolean(settings.key)]));
+    scope = [...new Uint8Array(await crypto.subtle.digest('SHA-256',data))].join('-');
+    if (await Store.modelListConsent() === scope) {
+      if (await AI.hasAccess(target)) return !signal.aborted;
+      await Store.modelListConsent(null);
+    }
+    if (signal.aborted) return false;
+  }
   const fields = '提示词、书签标题、域名和参考分类名称' + (settings.useFolderContext ? '，以及直属目录名和同目录参考标题' : '');
   const notices = {
     models: '仅请求可用模型列表，不发送提示词或书签。',
@@ -11,22 +21,26 @@ async function confirmAI(settings, purpose, signal, count) {
   dialog.setAttribute('aria-labelledby','consent-heading');
   dialog.innerHTML = `<form method="dialog"><div class="modal-body stack">
     <h2 id="consent-heading">${purpose === 'auto' ? '允许后台自动发送？' : '确认发送给模型服务？'}</h2>
-    <div class="hint">接收方：<strong>${esc(target.origin)}</strong></div>
+    <div class="hint">接收方：<strong>${esc(scope ? target.href : target.origin)}</strong></div>
     <p>${esc(notices[purpose])}</p>
     <p class="muted">${settings.key ? '请求会附带 API Key 用于认证。' : ''}数据由该服务按其隐私政策处理，可能产生费用。请确认服务可信、内容不含敏感信息。<a class="accent" href="docs/privacy.html" target="_blank" rel="noopener noreferrer">隐私政策</a></p>
+    ${scope ? check('记住此授权，以后手动拉取此接口的模型列表时不再询问','rememberModels',false) : ''}
+    ${scope ? `<p class="muted">${settings.key ? '每次将附带当时填写的 API Key。' : ''}仅记住最近一次授权，不额外保存密钥。可在 AI 设置中恢复询问。</p>` : ''}
     </div><div class="modal-foot"><button class="btn secondary" autofocus>取消</button>
     <button class="btn primary" value="allow">${purpose === 'auto' ? '同意并开启' : '同意并发送'}</button></div></form>`;
   document.body.append(dialog);
   const cancel = () => dialog.close();
   signal.addEventListener('abort', cancel);
   try {
-    return await new Promise((resolve, reject) => {
+    const approved = await new Promise((resolve, reject) => {
       dialog.onclose = () => { if (dialog.returnValue !== 'allow') resolve(false); };
       dialog.onsubmit = event => {
         if (event.submitter?.value === 'allow') AI.authorize(target).then(() => resolve(!signal.aborted), reject);
       };
       dialog.showModal();
     });
+    if (approved && scope && dialog.querySelector('[name=rememberModels]').checked) await Store.modelListConsent(scope);
+    return approved && !signal.aborted;
   } finally {
     signal.removeEventListener('abort', cancel);
     dialog.remove();
@@ -60,11 +74,15 @@ function aiSettings() {
       <div>
         <label for="model-id">模型名称</label>
         <div class="model-picker">
-          <input class="field" id="model-id" name="model" value="${esc(config.model)}" list="model-list" placeholder="搜索或手动输入模型 ID" autocomplete="off" aria-describedby="model-status">
-          <datalist id="model-list"></datalist>
+          <div class="model-combo grow">
+            <input class="field" id="model-id" name="model" value="${esc(config.model)}" placeholder="搜索或手动输入模型 ID" autocomplete="off" aria-describedby="model-status" role="combobox" aria-autocomplete="list" aria-controls="model-list" aria-expanded="false">
+            <button type="button" class="icon-btn" id="toggle-models" aria-label="展开或收起全部模型" aria-controls="model-list" tabindex="-1" hidden>${icon('chevron-down',17)}</button>
+            <div id="model-list" role="listbox" aria-label="可用模型" hidden></div>
+          </div>
           <button type="button" class="btn secondary" id="fetch-models">${icon('rotate-ccw',16)}拉取模型</button>
         </div>
         <p class="muted" id="model-status" role="status"></p>
+        <button type="button" class="accent" id="forget-models" hidden>恢复拉取模型时的授权询问</button>
       </div>
       <p class="muted">支持完整接口地址，或自动追加 /chat/completions。${Store.native ? '默认仅在本次会话保留密钥，重启浏览器或重新加载扩展后需要重新输入。' : '密钥仅保存在当前演示会话。'}切换本地规则并保存可移除密钥。</p>
       <div class="inline">${action('test','测试连接','link-2')}<span id="test-status" class="muted"></span></div>
@@ -154,23 +172,103 @@ function aiSettings() {
     form.elements.key.value = '';
     if (Store.native) form.elements.rememberKey.checked = false;
   });
-  bindModelPicker(form, controller.signal);
+  bindModelPicker(form, controller.signal, update);
   update();
 }
 
-function bindModelPicker(form, dialogSignal) {
-  const {endpoint, key, engine} = form.elements;
+function bindModelPicker(form, dialogSignal, update) {
+  const {endpoint, key, engine, model} = form.elements;
   const button = $('#fetch-models');
+  const forget = $('#forget-models');
+  const toggle = $('#toggle-models');
   const list = $('#model-list');
   const status = $('#model-status');
+  let models = [];
+  let filtered = false;
+  let active;
   let request;
+
+  function closeList() {
+    list.hidden = true;
+    model.setAttribute('aria-expanded','false');
+    model.removeAttribute('aria-activedescendant');
+    active = null;
+  }
+
+  function highlight(item) {
+    active?.setAttribute('aria-selected','false');
+    active = item;
+    active.setAttribute('aria-selected','true');
+    model.setAttribute('aria-activedescendant',active.id);
+    active.scrollIntoView({block:'nearest'});
+  }
+
+  function openList(query = '') {
+    if (!models.length) return;
+    const keyword = query.toLowerCase();
+    const matches = keyword ? models.filter(id => id.toLowerCase().includes(keyword)) : models;
+    filtered = matches.length !== models.length;
+    closeList();
+    list.innerHTML = matches.map((id,index) => `<div role="option" id="model-option-${index}" aria-selected="false">${esc(id)}</div>`).join('')
+      || '<div class="muted">没有匹配项，可使用手动输入的模型 ID</div>';
+    const bounds = form.querySelector('.modal-body').getBoundingClientRect();
+    const field = model.getBoundingClientRect();
+    const above = field.top - bounds.top;
+    const below = bounds.bottom - field.bottom;
+    list.classList.toggle('above', below < 220 && above > below);
+    list.style.maxHeight = `${Math.min(210, Math.max(48, Math.max(above,below) - 10))}px`;
+    list.hidden = false;
+    list.scrollTop = 0;
+    model.setAttribute('aria-expanded','true');
+    const selected = matches.indexOf(model.value);
+    if (selected >= 0) highlight(list.children[selected]);
+  }
+
+  function choose(item) {
+    model.value = item.textContent;
+    closeList();
+    update();
+  }
+
+  toggle.onmousedown = list.onmousedown = event => event.preventDefault();
+  toggle.onclick = () => {
+    model.focus();
+    if (list.hidden || filtered) openList();
+    else closeList();
+  };
+  list.onclick = event => {
+    const item = event.target.closest('[role=option]');
+    if (item) choose(item);
+  };
+  model.onblur = closeList;
+  model.oninput = () => openList(model.value.trim());
+  model.onkeydown = event => {
+    if (event.isComposing || !models.length) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const down = event.key === 'ArrowDown';
+      if (list.hidden) openList();
+      const next = down ? active?.nextElementSibling : active?.previousElementSibling;
+      const item = next || (down ? list.firstElementChild : list.lastElementChild);
+      if (item.matches('[role=option]')) highlight(item);
+    } else if (event.key === 'Escape' && !list.hidden) {
+      event.preventDefault();
+      closeList();
+    } else if (event.key === 'Enter' && active) {
+      event.preventDefault();
+      choose(active);
+    }
+  };
 
   function reset() {
     request?.abort();
     request = null;
+    models = [];
+    toggle.hidden = true;
+    closeList();
     list.replaceChildren();
     setBusy(button, false);
-    status.textContent = '手动填写模型 ID，或点击「拉取模型」确认后请求列表。';
+    status.textContent = '手动填写模型 ID，或点击「拉取模型」请求列表。';
   }
 
   async function load() {
@@ -185,15 +283,32 @@ function bindModelPicker(form, dialogSignal) {
       if (!await confirmAI(settings,'models',signal)) return reset();
       const ids = await AI.listModels(settings, signal);
       if (signal.aborted) return;
-      list.replaceChildren(...ids.map(id => new Option(id, id)));
+      models = ids;
+      toggle.hidden = false;
       status.textContent = `已获取 ${ids.length} 个模型，输入关键词筛选。请选择支持对话的模型并测试连接。`;
     } catch (error) {
       if (!signal.aborted) status.textContent = `${error.message}，也可手动输入模型 ID。`;
     } finally {
-      if (!signal.aborted) setBusy(button, false);
+      if (!signal.aborted) {
+        setBusy(button, false);
+        refreshConsent();
+      }
     }
   }
 
+  async function refreshConsent() {
+    try { forget.hidden = !await Store.modelListConsent(); }
+    catch (error) { if (!dialogSignal.aborted) report(error); }
+  }
+
+  forget.onclick = async () => {
+    try {
+      await Store.modelListConsent(null);
+      forget.hidden = true;
+      notify('下次拉取模型时将重新询问');
+    } catch (error) { report(error); }
+  };
+  refreshConsent();
   reset();
   for (const field of [endpoint, key, ...engine]) field.addEventListener('input', reset);
   button.onclick = load;
