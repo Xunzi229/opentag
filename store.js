@@ -43,9 +43,10 @@ const Store = (() => {
           title: node.title, url: node.url, parentId: node.parentId, dateAdded: node.dateAdded || 0,
           folder, folderIds, order: items.length, host: Core.host(node.url), readOnly });
       } else {
-        const path = [folder, node.title || '未命名文件夹'].filter(Boolean).join(' / ');
+        const title = node.title || '未命名文件夹';
+        const path = [folder, title].filter(Boolean).join(' / ');
         const ids = [...folderIds, node.id];
-        locations.push({ id: node.id, path, readOnly });
+        locations.push({ id: node.id, title, path, readOnly, ancestors: folderIds });
         for (const child of node.children || []) walk(child, path, readOnly, ids);
       }
     }

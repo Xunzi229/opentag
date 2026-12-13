@@ -10,13 +10,18 @@ function show(title, body, { submit, label = '保存', extra = '', danger = fals
   controller?.abort();
   controller = new AbortController();
   modal.className = wide ? 'wide' : '';
-  modal.innerHTML = `<form><div class="modal-head"><h2 id="modal-title">${esc(title)}</h2>${small('close','关闭','x')}</div>
+  modal.innerHTML = `<form>
     <div class="modal-body stack">${body}</div><div id="error" role="alert"></div>
     ${submit || extra ? `<div class="modal-foot">${extra}${action('close',cancel)}${submit ? `<button class="btn ${danger ? 'destructive' : 'primary'}" type="submit">${esc(label)}</button>` : ''}</div>` : ''}</form>`;
-  modal.setAttribute('aria-labelledby','modal-title');
+  modal.setAttribute('aria-label',title);
   if (!modal.open) modal.showModal();
   const form = modal.querySelector('form');
   const signal = controller.signal;
+  if (!submit && !extra) {
+    modal.addEventListener('click', event => {
+      if (event.target === modal) modal.close();
+    }, {signal});
+  }
   form.onsubmit = async event => {
     event.preventDefault();
     if (!submit || form.busy) return;
@@ -82,7 +87,7 @@ function batchEdit() {
     <label>标签操作<select class="field" name="mode"><option value="add">追加标签</option><option value="remove">移除指定标签</option><option value="replace">替换全部标签</option><option value="clear">清空标签</option></select></label>
     ${input('标签','tags','','placeholder="多个标签用逗号分隔"')}
     <label>星标<select class="field" name="star"><option value="">保持不变</option><option value="yes">添加星标</option><option value="no">取消星标</option></select></label>`, {
-    label: '应用修改',
+    label: `应用到 ${items.length} 个书签`,
     async submit(values) {
       const labels = Core.tags(values.tags);
       if (!labels.length && ['remove','replace'].includes(values.mode)) throw new Error('请先输入标签');
@@ -112,7 +117,7 @@ function deleteBookmarks(items) {
     ${completeGroups ? `<p class="danger">包含 ${completeGroups} 组重复书签的全部副本，删除后这些网址将不再保留。请确认选择。</p>` : ''}
     <p class="hint">${Store.native ? '将从浏览器移除这些书签，变更可能同步到其他设备。可在本机 OpenTag 回收站恢复。' : '当前为演示模式，只会删除演示书签。'}${items.length !== editable.length ? '已跳过只读项。' : ''}</p>
     <div>${summary}</div>`, {
-    label: '确认删除', danger: true,
+    label: `删除 ${editable.length} 个书签`, danger: true,
     async submit() {
       const count = await Store.remove(editable);
       await done(`已删除 ${count} 个书签` + (count < editable.length ? `，${editable.length - count} 个未删除，请检查书签变化或权限` : '，可从回收站恢复'));
@@ -145,9 +150,15 @@ function bindFolderSearch(form, update) {
   query.oninput();
 }
 
-function setLocation(id, includeChildren = true) {
-  state.folderId = id;
-  state.includeChildren = includeChildren;
+function clearLocationBranch(id) {
+  state.folderRules.delete(id);
+  if (!state.includeChildren) return;
+  for (const folder of library.locations) {
+    if (folder.ancestors.includes(id)) state.folderRules.delete(folder.id);
+  }
+}
+
+function applyLocations() {
   state.limit = 90;
   selected.clear();
   render();
@@ -155,31 +166,97 @@ function setLocation(id, includeChildren = true) {
 }
 
 function filterLocations() {
-  const items = Core.search(groups[state.page], {...state, folderId:''});
+  const rules = state.folderRules;
+  const items = Core.search(groups[state.page], {...state, folderRules:null});
   const direct = new Map(), nested = new Map();
   for (const item of items) {
     direct.set(item.parentId, (direct.get(item.parentId) || 0) + 1);
     for (const id of item.folderIds) nested.set(id, (nested.get(id) || 0) + 1);
   }
   const form = show('书签位置', `${folderInput}
-    <div class="inline">${check('包含子文件夹','nested',state.includeChildren)}<span class="grow"></span><span class="muted">数量按当前搜索和标签统计</span></div>
-    <div id="locations"></div>`);
+    <div class="inline">${check('包含子文件夹','nested',state.includeChildren)}<span class="grow"></span>
+      <div class="inline"><span class="muted" id="location-count" aria-live="polite"></span>
+        <button type="button" class="icon-btn" id="reset-locations" title="清除位置筛选" aria-label="清除位置筛选" hidden>${icon('rotate-ccw',15)}</button>
+      </div>
+    </div>
+    <div id="locations" role="group" aria-label="可多选文件夹"></div>`);
   const toggle = form.elements.nested;
-  function row(id, path, count) {
-    return `<button type="button" class="option location ${id === state.folderId ? 'active' : ''}" data-folder="${esc(id)}">
-      ${icon(id === state.folderId ? 'check' : 'folder',17)}<span>${esc(path)}</span><span class="count">${count}</span></button>`;
+  const list = $('#locations');
+  const collapsed = new Set();
+  function syncSelection() {
+    const checked = new Set(), partial = new Set();
+    for (const {id, ancestors} of library.locations) {
+      const inherited = toggle.checked && Core.inSelectedTree(ancestors, rules);
+      const included = rules.get(id) ?? inherited;
+      if (included) checked.add(id);
+      if (toggle.checked && included !== inherited) {
+        for (const ancestor of ancestors) partial.add(ancestor);
+      }
+    }
+    for (const box of list.querySelectorAll('input')) {
+      box.indeterminate = partial.has(box.value);
+      box.checked = !box.indeterminate && checked.has(box.value);
+    }
+    $('#location-count').textContent = `${rules.size ? `已选 ${checked.size} 个位置` : '全部位置'} · ${visible.length} 个书签`;
+    $('#reset-locations').hidden = !rules.size;
   }
   bindFolderSearch(form, matches => {
     const counts = toggle.checked ? nested : direct;
-    const found = library.locations.filter(folder => matches(folder.path));
-    $('#locations').innerHTML = row('', '全部位置', items.length) + (found.map(folder => row(folder.id,folder.path,counts.get(folder.id) || 0)).join('') || '<p class="muted">未找到匹配的文件夹</p>');
+    const searching = !!form.elements.folderQuery.value.trim();
+    const children = new Map();
+    for (const folder of library.locations.toReversed()) {
+      if (!children.has(folder.id) && !matches(folder.path)) continue;
+      const parent = folder.ancestors.at(-1);
+      if (!children.has(parent)) children.set(parent, []);
+      children.get(parent).push(folder);
+    }
+    function branch(parent) {
+      return children.get(parent).reverse().map(({id, title, path, ancestors}) => {
+        const expanded = searching || !collapsed.has(id);
+        const arrow = children.has(id) ? `<button type="button" class="icon-btn location-toggle" data-branch="${esc(id)}" aria-expanded="${expanded}" aria-label="展开或收起 ${esc(path)}">${icon('chevron-right',15)}</button>` : '';
+        return `<li style="--depth:${ancestors.length}">
+          <div class="location-row">${arrow}<label class="location" data-folder="${esc(id)}" title="${esc(path)}">
+            <input type="checkbox" value="${esc(id)}" aria-label="${esc(path)}">
+            ${icon('folder',17)}<span>${esc(title)}</span><span class="count">${counts.get(id) || 0}</span></label></div>
+          ${arrow ? `<ul ${expanded ? '' : 'hidden'}>${branch(id)}</ul>` : ''}</li>`;
+      }).join('');
+    }
+    list.innerHTML = children.size ? `<ul>${branch()}</ul>` : '<p class="muted">未找到匹配的文件夹</p>';
+    syncSelection();
   });
-  toggle.onchange = form.elements.folderQuery.oninput;
-  $('#locations').onclick = event => {
-    const button = event.target.closest('[data-folder]');
+  list.onclick = event => {
+    const button = event.target.closest('[data-branch]');
     if (!button) return;
-    modal.close();
-    setLocation(button.dataset.folder, toggle.checked);
+    const hide = button.getAttribute('aria-expanded') === 'true';
+    button.setAttribute('aria-expanded', String(!hide));
+    button.parentElement.nextElementSibling.hidden = hide;
+    if (form.elements.folderQuery.value.trim()) return;
+    if (hide) collapsed.add(button.dataset.branch);
+    else collapsed.delete(button.dataset.branch);
+  };
+  list.onchange = event => {
+    const {value:id, checked} = event.target;
+    const folder = library.locations.find(entry => entry.id === id);
+    if (!folder) return;
+    clearLocationBranch(id);
+    const inherited = toggle.checked && Core.inSelectedTree(folder.ancestors, rules);
+    if (checked !== inherited) rules.set(id, checked);
+    applyLocations();
+    syncSelection();
+  };
+  toggle.onchange = () => {
+    state.includeChildren = toggle.checked;
+    for (const {id, ancestors} of library.locations) {
+      if (rules.get(id) === (toggle.checked && Core.inSelectedTree(ancestors, rules))) rules.delete(id);
+    }
+    applyLocations();
+    form.elements.folderQuery.oninput();
+  };
+  $('#reset-locations').onclick = () => {
+    rules.clear();
+    applyLocations();
+    form.elements.folderQuery.value = '';
+    form.elements.folderQuery.oninput();
   };
   form.elements.folderQuery.focus();
 }

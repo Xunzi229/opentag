@@ -5,7 +5,7 @@ const small = (name, title, symbol, value = '', extra = '') => `<button type="bu
 const modal = $('#modal');
 const popover = $('#popover');
 const selected = new Set();
-const state = { page: 'all', query: '', filters: [], folderId: '', includeChildren: true, sort: 'newest', layout: localStorage.getItem('layout') || 'grid', limit: 90 };
+const state = { page: 'all', query: '', filters: [], folderRules: new Map(), includeChildren: true, sort: 'newest', layout: localStorage.getItem('layout') || 'grid', limit: 90 };
 const sorts = { newest: '最近添加', oldest: '最早添加', title: '标题排序', site: '网站域名', browser: '浏览器原顺序' };
 const views = [ ['all','全部书签','bookmark'], ['star','星标书签','star'], ['recent','最近添加','clock-3'], ['pending','待打标','tags'], ['duplicates','重复书签','copy'], ['domains','域名分组','globe'] ];
 const domainLimits = new Map();
@@ -65,9 +65,14 @@ function chip(tag, index, removable = false) {
   return `<button class="chip tone${tone < 0 ? index % 6 : tone}" data-action="tag" title="${esc(tag)}" data-value="${esc(tag)}"><span class="truncate">${esc(tag)}</span>${removable ? icon('x',13) : ''}</button>`;
 }
 
-function locationName() {
-  const path = library.locations.find(folder => folder.id === state.folderId)?.path || '原文件夹已移除';
-  return state.includeChildren ? path : `${path}（仅本层）`;
+function selectedLocations() {
+  if (!state.folderRules.size) return [];
+  const paths = new Map(library.locations.map(folder => [folder.id, folder.path]));
+  return [...state.folderRules].map(([id, included]) => {
+    const path = paths.get(id) || '原文件夹已移除';
+    if (!included) return {id, name: `排除：${path}`};
+    return {id, name: state.includeChildren ? path : `${path}（仅本层）`};
+  });
 }
 
 function folderLine(item) {
@@ -166,7 +171,7 @@ function renderTools() {
   } else {
     $('#tools').innerHTML = (state.page === 'duplicates' ? action('redundant','保留每组一项，选中其余','','tool accent') : '') +
       (domainGroups ? `<button class="tool" data-action="domainOrder" title="${domainsByName ? '按书签数量从多到少排列' : '按域名 A–Z 排列'}">${icon('arrow-down-wide-narrow',17)}${domainsByName ? '域名 A–Z' : '书签数优先'}</button>` : '') +
-      `<button class="tool ${state.folderId ? 'accent' : ''}" data-action="location">${icon('folder',16)}书签位置${icon('chevron-down',14)}</button>
+      `<button class="tool ${state.folderRules.size ? 'accent' : ''}" data-action="location">${icon('folder',16)}书签位置${icon('chevron-down',14)}</button>
        <button class="tool" data-action="filter">${icon('sliders-horizontal',16)}标签筛选${icon('chevron-down',14)}</button>
        <button class="tool" data-action="sort">${domainGroups ? '组内：' + sorts[domainSort] : icon('arrow-down-wide-narrow',17) + sorts[state.sort]}${icon('chevron-down',14)}</button>
        <div class="switch">${small('layout','卡片视图','layout-grid','grid')}${small('layout','列表视图','list','list')}</div>`;
@@ -192,10 +197,10 @@ function render() {
   const sub = {recent:'最近 7 天', duplicates:'已忽略常见跟踪参数', pending:'尚未添加标签'}[state.page] || `<b>${pending}</b> 个待打标`;
   const count = domainGroups ? `<b>${domainGroups.size}</b> 个分组 <i>·</i> ` : '';
   $('#summary').innerHTML = `共 ${count}<b>${visible.length}</b> 个书签 <i>·</i> ${sub}`;
-  const locationChip = state.folderId ? `<button class="chip tone0" data-action="clearLocation" title="清除位置筛选">${icon('folder',14)}<span class="truncate">${esc(locationName())}</span>${icon('x',13)}</button>` : '';
-  $('#filters').innerHTML = locationChip + state.filters.map((tag, index) => chip(tag, index, true)).join('');
+  const locationChips = selectedLocations().map(({id, name}) => `<button class="chip tone0" data-action="clearLocation" data-value="${esc(id)}" title="移除位置筛选：${esc(name)}">${icon('folder',14)}<span class="truncate">${esc(name)}</span>${icon('x',13)}</button>`).join('');
+  $('#filters').innerHTML = locationChips + state.filters.map((tag, index) => chip(tag, index, true)).join('');
   renderTools();
-  const filtering = state.query || state.filters.length || state.folderId;
+  const filtering = state.query || state.filters.length || state.folderRules.size;
   const cards = domainGroups ? renderDomains() : visible.slice(0, state.limit).map(card).join('');
   $('#cards').innerHTML = cards || `<div class="empty">${icon('inbox',38)}<h3>${filtering ? '没有匹配的书签' : '这里还没有书签'}</h3>${filtering ? action('clear','清除搜索和筛选') : action('add','添加书签','plus')}</div>`;
   if (domainGroups) updateDomainSelection();
@@ -220,7 +225,7 @@ function resetFilters() {
   selected.clear();
   state.query = $('#search').value = '';
   state.filters = [];
-  state.folderId = '';
+  state.folderRules.clear();
   state.includeChildren = true;
 }
 
@@ -256,7 +261,10 @@ const actions = {
     actions.clear();
   },
   clear() { resetFilters(); render(); window.scrollTo(0,0); },
-  clearLocation() { setLocation(''); },
+  clearLocation(id) {
+    clearLocationBranch(id);
+    applyLocations();
+  },
   tag(value) {
     state.filters = state.filters.includes(value) ? state.filters.filter(tag => tag !== value) : [...state.filters, value];
     selected.clear();

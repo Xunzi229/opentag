@@ -12,10 +12,7 @@ const QuickSearch = (() => {
       <button type="button" aria-label="关闭快捷搜索" title="关闭快捷搜索">Esc</button>
     </div>
     <div id="quick-status" role="status"></div>
-    <div id="quick-list" role="listbox" aria-label="匹配的书签"></div>
-    <div class="quick-foot"><span><img src="assets/logo.svg" alt="">OpenTag</span>
-      <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span><span><kbd>↵</kbd> 新标签页打开</span>
-    </div>`;
+    <div id="quick-list" role="listbox" aria-label="匹配的书签"></div>`;
   document.body.append(panel);
   const input = panel.querySelector('input');
   const list = panel.querySelector('#quick-list');

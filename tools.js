@@ -19,8 +19,16 @@ function aiSettings() {
     </div>
     <div class="stack" id="remote" ${local ? 'hidden' : ''}>
       ${input('API 地址（含版本路径）','endpoint',config.endpoint,'placeholder="https://api.example.com/v1" autocomplete="off"')}
-      ${input('模型名称','model',config.model,'placeholder="输入服务商提供的模型 ID" autocomplete="off"')}
       ${input('API Key','key',config.key,'type="password" placeholder="本地服务无密钥时可留空" autocomplete="off"')}
+      <div>
+        <label for="model-id">模型名称</label>
+        <div class="model-picker">
+          <input class="field" id="model-id" name="model" value="${esc(config.model)}" list="model-list" placeholder="搜索或手动输入模型 ID" autocomplete="off" aria-describedby="model-status">
+          <datalist id="model-list"></datalist>
+          <button type="button" class="btn secondary" id="fetch-models">${icon('rotate-ccw',16)}拉取模型</button>
+        </div>
+        <p class="muted" id="model-status" role="status"></p>
+      </div>
       <p class="muted">支持完整接口地址，或自动追加 /chat/completions。密钥以明文保存在${Store.native ? '本机扩展存储' : '当前演示会话'}中，不会同步。请只使用可信服务。切换本地规则并保存会移除密钥。</p>
       <div class="inline">${action('test','测试连接','link-2')}<span id="test-status" class="muted"></span></div>
     </div>
@@ -101,7 +109,50 @@ function aiSettings() {
     if (reset || form.elements.key.value) notify(reset ? '接口已更改，密钥已清空，自动打标已切换为本地规则' : '接口地址已更改，请重新填写对应的密钥');
     form.elements.key.value = '';
   });
+  bindModelPicker(form, controller.signal);
   update();
+}
+
+function bindModelPicker(form, dialogSignal) {
+  const {endpoint, key, model, engine} = form.elements;
+  const button = $('#fetch-models');
+  const list = $('#model-list');
+  const status = $('#model-status');
+  let request;
+
+  function reset() {
+    request?.abort();
+    request = null;
+    list.replaceChildren();
+    setBusy(button, false);
+    status.textContent = '进入模型框时自动拉取，仅向所填服务请求模型列表。';
+  }
+
+  async function load(interactive) {
+    if (engine.value !== 'remote' || dialogSignal.aborted) return;
+    const settings = {endpoint:endpoint.value.trim(), key:key.value.trim()};
+    if (!interactive && (request || !settings.endpoint)) return;
+    request?.abort();
+    request = new AbortController();
+    const signal = AbortSignal.any([request.signal, dialogSignal]);
+    status.textContent = '正在拉取模型…';
+    setBusy(button, true);
+    try {
+      const ids = await AI.listModels(settings, signal, interactive);
+      if (signal.aborted) return;
+      list.replaceChildren(...ids.map(id => new Option(id, id)));
+      status.textContent = `已获取 ${ids.length} 个模型，输入关键词筛选。请选择支持对话的模型并测试连接。`;
+    } catch (error) {
+      if (!signal.aborted) status.textContent = `${error.message}，也可手动输入模型 ID。`;
+    } finally {
+      if (!signal.aborted) setBusy(button, false);
+    }
+  }
+
+  reset();
+  for (const field of [endpoint, key, ...engine]) field.addEventListener('input', reset);
+  model.onfocus = () => load(false);
+  button.onclick = () => load(true);
 }
 
 function readSettings(values) {
@@ -141,7 +192,7 @@ function startTagging(value, button, item) {
   const form = show('AI 智能打标', `
     <div class="inline"><strong class="grow">${esc(engine)}</strong>${action('settings','AI 设置','settings','tool accent')}</div>
     <p class="hint">${explanation} 本次结果需预览确认后才会写入。</p>
-    ${state.folderId ? `<div class="muted">当前位置：${esc(locationName())}</div>` : ''}
+    ${state.folderRules.size ? `<div class="muted">当前位置：${esc(selectedLocations().map(folder => folder.name).join('、'))}</div>` : ''}
     ${items.length > 1 ? `<label>按书签位置缩小范围${folderInput}</label>` : folderLine(items[0])}
     <label>打标范围<select name="scope" class="field"></select></label>
     ${remote ? `${folderContextOption(settings.useFolderContext, '仅本次任务')}
@@ -311,7 +362,7 @@ async function manageTabs() {
       const chosen = tabs.filter(tab => ids.has(String(tab.id)));
       if (!chosen.length) throw new Error('请先选择标签页');
       show(`关闭 ${chosen.length} 个标签页？`, `<p class="hint">未保存的表单或编辑内容可能丢失。关闭后无法通过书签回收站恢复。</p><div>${chosen.map(tab => `<div class="row">${details(tab)}</div>`).join('')}</div>`, {
-        label:'确认关闭',danger:true,
+        label:`关闭 ${chosen.length} 个标签页`,danger:true,
         async submit() {
           let count = 0;
           for (const tab of chosen) {

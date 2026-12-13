@@ -53,29 +53,71 @@ const AI = (() => {
     return answers;
   }
 
-  function endpoint(config) {
-    if (!config.model.trim()) throw new Error('请填写模型名称');
+  function apiUrl(config, resource) {
     let target;
     try { target = new URL(config.endpoint.trim()); } catch { throw new Error('请输入完整的 API 地址'); }
     const local = ['localhost', '127.0.0.1'].includes(target.hostname);
     if (target.protocol !== 'https:' && !(target.protocol === 'http:' && local)) throw new Error('仅支持 HTTPS 或本机 HTTP 服务');
     if (target.username || target.password || target.search || target.hash) throw new Error('接口地址不能含凭据、查询参数或片段');
-    target.pathname = target.pathname.replace(/\/+$/, '');
-    if (!target.pathname.endsWith('/chat/completions')) target.pathname = target.pathname.replace(/\/$/, '') + '/chat/completions';
+    const base = target.pathname.replace(/\/+$/, '').replace(/\/chat\/completions$/, '');
+    target.pathname = `${base}/${resource}`;
     return target;
   }
 
-  function permission(config) {
-    const target = endpoint(config);
+  function endpoint(config) {
+    if (!config.model.trim()) throw new Error('请填写模型名称');
+    return apiUrl(config, 'chat/completions');
+  }
+
+  function hostAccess(target) {
     return { origins: [`${target.protocol}//${target.hostname}/*`] };
   }
 
+  function permission(config) {
+    return hostAccess(endpoint(config));
+  }
+
   async function authorize(config) {
-    const access = permission(config);
-    if (Store.native) {
-      const allowed = await chrome.permissions.request(access);
-      if (!allowed) throw new Error('未获得访问该模型服务的权限');
+    await requestAccess(permission(config), true);
+  }
+
+  async function requestAccess(access, interactive) {
+    if (!Store.native) return;
+    if (interactive) {
+      if (!await chrome.permissions.request(access)) throw new Error('未获得访问该模型服务的权限');
+    } else if (!await chrome.permissions.contains(access)) {
+      throw new Error('首次访问，请点击「拉取模型」授权');
     }
+  }
+
+  async function listModels(config, signal, interactive) {
+    const target = apiUrl(config, 'models');
+    await requestAccess(hostAccess(target), interactive);
+    signal.throwIfAborted();
+    const timeout = AbortSignal.timeout(12000);
+    let body;
+    try {
+      const response = await fetch(target, {
+        credentials:'omit', redirect:'error', referrerPolicy:'no-referrer', cache:'no-store',
+        headers: config.key ? {Authorization:`Bearer ${config.key}`} : {},
+        signal:AbortSignal.any([signal, timeout])
+      });
+      if ([401,403].includes(response.status)) throw new Error('请检查 API Key 和模型列表访问权限');
+      if ([404,405].includes(response.status)) throw new Error('该地址不支持列出模型');
+      if (!response.ok) throw new Error(`获取模型失败（HTTP ${response.status}）`);
+      body = await response.json();
+    } catch (error) {
+      if (timeout.aborted) throw new Error('拉取模型超时');
+      if (error instanceof SyntaxError) throw new Error('模型列表不是有效的 JSON');
+      if (error instanceof TypeError) throw new Error('无法获取模型，请检查接口地址和网络');
+      throw error;
+    }
+    const entries = Array.isArray(body) ? body : body?.data ?? body?.models;
+    if (!Array.isArray(entries)) throw new Error('无法识别模型列表格式');
+    const ids = entries.map(entry => typeof entry === 'string' ? entry : entry?.id ?? entry?.name)
+      .filter(id => typeof id === 'string' && id.trim() && !/[\r\n]/.test(id)).map(id => id.trim());
+    if (!ids.length) throw new Error('接口未返回可用模型');
+    return [...new Set(ids)].sort(new Intl.Collator('en', {numeric:true}).compare);
   }
 
   function folderContext(items) {
@@ -130,5 +172,5 @@ const AI = (() => {
     return parseAnswers(result,items.length,categories,config.allowNewCategories !== false);
   }
 
-  return {defaultPrompt, effectivePrompt, endpoint, permission, authorize, folderContext, suggest};
+  return {defaultPrompt, effectivePrompt, endpoint, permission, authorize, listModels, folderContext, suggest};
 })();

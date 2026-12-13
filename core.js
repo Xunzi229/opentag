@@ -143,10 +143,15 @@ const Core = (() => {
     return (1 + 0.35 * frequency) / (1 + days / 3);
   }
 
-  function search(items, {query, filters, sort, folderId, includeChildren}) {
+  function inSelectedTree(ids, rules) {
+    const nearest = ids.findLast(id => rules.has(id));
+    return rules.get(nearest) === true;
+  }
+
+  function search(items, {query, filters, sort, folderRules, includeChildren}) {
     const terms = searchTerms(query);
     const found = items.filter(item => {
-      if (folderId && !(includeChildren ? item.folderIds.includes(folderId) : item.parentId === folderId)) return false;
+      if (folderRules?.size && !(includeChildren ? inSelectedTree(item.folderIds, folderRules) : folderRules.get(item.parentId))) return false;
       if (!filters.every(tag => item.tags.includes(tag))) return false;
       return terms.every(({term, tagOnly, match}) => item.tags.some(match) || (!tagOnly && (
         match(item.title) || match(item.category) || item.url.toLowerCase().includes(term) ||
@@ -205,5 +210,5 @@ const Core = (() => {
     return {category, tags: labels};
   }
 
-  return { categories, host, safeUrl, tags, nameKey, validName, mergeTags, labelCounts, tagSpelling, duplicates, textMatcher, folderMatcher, previewTags, search, localSuggestion };
+  return { categories, host, safeUrl, tags, nameKey, validName, mergeTags, labelCounts, tagSpelling, duplicates, textMatcher, folderMatcher, inSelectedTree, previewTags, search, localSuggestion };
 })();
