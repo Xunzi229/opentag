@@ -22,6 +22,7 @@ function mountQuickOverlay(url, token, opacity = 50) {
     root.adoptedStyleSheets = [sheet];
     dialog.setAttribute('aria-label','快捷搜索书签');
     frame.title = 'OpenTag 快捷搜索';
+    frame.allow = 'clipboard-write';
     frame.src = url;
     const channel = new MessageChannel();
     const timer = setTimeout(() => close(false), 1800);

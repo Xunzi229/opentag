@@ -389,6 +389,10 @@ const I18n = (() => {
       quickRecent: '最近打开与常用 · 共 {count} 个',
       quickUsage: '最近打开：{time} · OpenTag 内打开 {count} 次',
       quickOpenFailed: '打开失败，请重新选择书签',
+      quickCopyHint: '{key}↵ 复制网址',
+      quickCopyAction: '复制',
+      quickCopied: '已复制完整网址：{url}',
+      quickCopyFailed: '复制失败，请重试',
 
       // Store & AI errors
       bookmarkChangedError: '书签已在其他位置更改，请刷新后重试',
@@ -800,6 +804,10 @@ const I18n = (() => {
       quickRecent: 'Recent & frequent · {count} total',
       quickUsage: 'Last opened: {time} · Opened {count} times in OpenTag',
       quickOpenFailed: 'Failed to open. Please choose another bookmark.',
+      quickCopyHint: '{key}↵ Copy URL',
+      quickCopyAction: 'Copy',
+      quickCopied: 'Copied URL: {url}',
+      quickCopyFailed: 'Failed to copy URL',
 
       // Store & AI errors
       bookmarkChangedError: 'Bookmark was modified elsewhere. Please refresh and try again.',

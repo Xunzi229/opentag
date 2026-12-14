@@ -1,6 +1,9 @@
 const QuickSearch = (() => {
   const standalone = document.body.classList.contains('quick-window');
   const embedded = standalone && window !== window.top;
+  const isMac = /Mac|iPhone|iPad|iPod/i.test(navigator.userAgentData?.platform || navigator.platform || navigator.userAgent);
+  const copyKeyLabel = isMac ? '⌘' : 'Ctrl+';
+  const isCopyMod = event => isMac ? event.metaKey : event.ctrlKey;
   if (embedded) document.documentElement.classList.add('quick-embedded');
   const source = embedded ? null : new URLSearchParams(location.search).get('source');
   let overlayPort;
@@ -12,12 +15,13 @@ const QuickSearch = (() => {
       <input id="quick-input" type="text" role="combobox" aria-label="${esc(t('quickInputAria'))}" aria-autocomplete="list" aria-expanded="true" aria-controls="quick-list" placeholder="${esc(t('quickInputPlaceholder'))}" autocomplete="off" spellcheck="false">
       <button type="button" aria-label="${esc(t('quickCloseAria'))}" title="${esc(t('quickCloseAria'))}">Esc</button>
     </div>
-    <div id="quick-status" role="status"></div>
+    <div id="quick-status" role="status"><span id="quick-status-text"></span><span id="quick-status-hint"></span></div>
     <div id="quick-list" role="listbox" aria-label="${esc(t('quickListAria'))}"></div>`;
   document.body.append(panel);
   const input = panel.querySelector('input');
   const list = panel.querySelector('#quick-list');
-  const status = panel.querySelector('#quick-status');
+  const status = panel.querySelector('#quick-status-text');
+  const statusHint = panel.querySelector('#quick-status-hint');
   const closeBtn = panel.querySelector('.quick-head button');
 
   function applyI18n() {
@@ -28,6 +32,8 @@ const QuickSearch = (() => {
     closeBtn.setAttribute('aria-label', t('quickCloseAria'));
     closeBtn.setAttribute('title', t('quickCloseAria'));
     list.setAttribute('aria-label', t('quickListAria'));
+    statusHint.textContent = t('quickCopyHint', { key: copyKeyLabel });
+    panel.dataset.copyLabel = `${copyKeyLabel}↵ ${t('quickCopyAction')}`;
   }
   applyI18n();
   let items = [];
@@ -45,9 +51,19 @@ const QuickSearch = (() => {
       const usage = item.lastOpened ? t('quickUsage', { time: new Date(item.lastOpened).toLocaleString(I18n.locale()), count: item.openCount }) : '';
       return `<div class="quick-item" id="quick-${index}" role="option" aria-selected="false" data-index="${index}" title="${esc(item.url)}">
         ${siteIcon(item)}<div class="quick-label"><strong>${esc(title)}</strong><span title="${esc(usage || item.url)}">${esc(item.host)} · ${esc(item.folder)}</span></div>
-        ${item.star ? icon('star',15) : ''}${tags}<span class="quick-enter">↵</span></div>`;
+        ${item.star ? icon('star',15) : ''}${tags}<span class="quick-enter" data-copy="${esc(panel.dataset.copyLabel)}">↵</span></div>`;
     }).join('');
     list.insertAdjacentHTML('beforeend',html);
+  }
+
+  let copyTimer;
+  function setCopyMode(enabled) {
+    panel.classList.toggle('copy-mode', enabled);
+    if (enabled && results[active]) {
+      statusHint.textContent = results[active].url;
+    } else {
+      statusHint.textContent = t('quickCopyHint', { key: copyKeyLabel });
+    }
   }
 
   function select(index, scroll = true) {
@@ -59,6 +75,7 @@ const QuickSearch = (() => {
     row.setAttribute('aria-selected','true');
     input.setAttribute('aria-activedescendant',row.id);
     if (scroll) row.scrollIntoView({ block:'nearest', container:'nearest' });
+    if (panel.classList.contains('copy-mode') && results[active]) statusHint.textContent = results[active].url;
   }
 
   function render() {
@@ -113,9 +130,44 @@ const QuickSearch = (() => {
 
   function dismiss() {
     request++;
+    clearTimeout(copyTimer);
+    setCopyMode(false);
     if (overlayPort) overlayPort.postMessage('close');
     else if (standalone) window.close();
     else panel.close();
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.style.cssText = 'position:fixed;opacity:0;pointer-events:none;';
+      panel.append(area);
+      area.select();
+      const ok = document.execCommand('copy');
+      area.remove();
+      input.focus({preventScroll:true});
+      return ok;
+    }
+  }
+
+  async function copyResult(index) {
+    const item = results[index];
+    if (!item || opening) return;
+    const ok = await copyText(item.url);
+    if (!ok) {
+      status.textContent = t('quickCopyFailed');
+      return;
+    }
+    status.textContent = t('quickCopied', { url: item.url });
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => {
+      const query = input.value.trim();
+      status.textContent = query ? t('quickFound', { count: results.length }) : t('quickRecent', { count: results.length });
+    }, 2000);
   }
 
   async function openResult(index) {
@@ -141,13 +193,22 @@ const QuickSearch = (() => {
   input.addEventListener('input',render);
   input.addEventListener('keydown',event => {
     if (event.isComposing || event.keyCode === 229) return;
+    if (isCopyMod(event)) setCopyMode(true);
     if (!['ArrowDown','ArrowUp','Enter','Escape'].includes(event.key)) return;
     event.preventDefault();
     event.stopPropagation();
     if (event.key === 'Escape') dismiss();
-    else if (event.key === 'Enter') { if (!event.repeat) openResult(active); }
-    else select(active + (event.key === 'ArrowDown' ? 1 : -1));
+    else if (event.key === 'Enter') {
+      if (!event.repeat) (isCopyMod(event) ? copyResult(active) : openResult(active));
+    } else select(active + (event.key === 'ArrowDown' ? 1 : -1));
   });
+  window.addEventListener('keydown', event => {
+    if ((standalone || panel.open) && isCopyMod(event)) setCopyMode(true);
+  });
+  window.addEventListener('keyup', event => {
+    if (!isCopyMod(event)) setCopyMode(false);
+  });
+  window.addEventListener('blur', () => setCopyMode(false));
   list.addEventListener('scroll',() => {
     if (list.children.length < results.length && list.scrollTop + list.clientHeight >= list.scrollHeight - 100) appendResults(list.children.length + 40);
   });
@@ -158,7 +219,7 @@ const QuickSearch = (() => {
   list.addEventListener('mousedown',event => event.preventDefault());
   list.addEventListener('click',event => {
     const row = event.target.closest('.quick-item');
-    if (row) openResult(Number(row.dataset.index));
+    if (row) (isCopyMod(event) ? copyResult(Number(row.dataset.index)) : openResult(Number(row.dataset.index)));
   });
   panel.querySelector('button').onclick = dismiss;
   if (embedded) {
