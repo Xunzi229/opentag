@@ -66,6 +66,10 @@ function aiSettings(initialSection) {
             <button type="button" class="${currentLang === 'en' ? 'active' : ''}" aria-pressed="${currentLang === 'en'}" data-lang="en">${esc(t('langEn'))}</button>
           </div>
           <p class="muted">${esc(t('languageHint'))}</p>
+          <div class="settings-version">
+            <span>${esc(t('versionLabel'))}</span>
+            <span class="mode">OpenTag v${esc(Store.version)}</span>
+          </div>
         </div>
         <div id="settings-section-ai" class="stack" ${section === 'ai' ? '' : 'hidden'}>
           <div class="segments" id="settings-tabs">

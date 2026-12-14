@@ -384,6 +384,7 @@ document.addEventListener('keydown', event => {
 window.addEventListener('scroll', () => { popover.hidden = true; });
 window.addEventListener('resize', () => { popover.hidden = true; });
 I18n.apply();
+$('#app-version').textContent = `v${Store.version}`;
 $$('[data-icon]').forEach(span => { span.innerHTML = icon(span.dataset.icon,19); });
 Store.language().then(() => {
   I18n.apply();

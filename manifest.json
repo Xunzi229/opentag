@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "default_locale": "zh_CN",
   "name": "__MSG_extensionName__",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "__MSG_description__",
   "permissions": ["bookmarks", "storage", "favicon", "alarms", "activeTab", "scripting"],
   "web_accessible_resources": [

@@ -279,5 +279,7 @@ const Store = (() => {
     } else window.addEventListener('storage', refresh);
   }
 
-  return { native, load, snapshot, change, patch, recordOpen, edit, remove, restore, settings, aiConsents, grantAiConsent, clearAiConsents, quickOpacity, defaultQuickOpacity, language, watch };
+  const version = native ? (chrome.runtime.getManifest?.().version || '0.0.3') : '0.0.3';
+
+  return { native, version, load, snapshot, change, patch, recordOpen, edit, remove, restore, settings, aiConsents, grantAiConsent, clearAiConsents, quickOpacity, defaultQuickOpacity, language, watch };
 })();

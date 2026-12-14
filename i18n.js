@@ -206,6 +206,7 @@ const I18n = (() => {
       langZh: '简体中文',
       langEn: 'English',
       languageHint: '切换语言后立即生效，并同步应用到书签管理页和快捷搜索浮层。',
+      versionLabel: '当前版本',
 
       // AI Settings
       tabConnection: '连接与模式',
@@ -621,6 +622,7 @@ const I18n = (() => {
       langZh: '简体中文',
       langEn: 'English',
       languageHint: 'Takes effect immediately across both the Bookmark Manager and Quick Search overlay.',
+      versionLabel: 'Version',
 
       // AI Settings
       tabConnection: 'Connection',
