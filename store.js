@@ -43,7 +43,7 @@ const Store = (() => {
           title: node.title, url: node.url, parentId: node.parentId, dateAdded: node.dateAdded || 0,
           folder, folderIds, order: items.length, host: Core.host(node.url), readOnly });
       } else {
-        const title = node.title || '未命名文件夹';
+        const title = node.title || t('unnamedFolder');
         const path = [folder, title].filter(Boolean).join(' / ');
         const ids = [...folderIds, node.id];
         locations.push({ id: node.id, title, path, readOnly, ancestors: folderIds });
@@ -70,7 +70,7 @@ const Store = (() => {
   async function current(data, item) {
     const node = native ? (await chrome.bookmarks.get(item.id))[0] : data.demo.find(record => record.id === item.id);
     if (!node || node.url !== item.url || node.title !== item.title || node.parentId !== item.parentId) {
-      throw new Error('书签已在其他位置更改，请刷新后重试');
+      throw new Error(t('bookmarkChangedError'));
     }
     return node;
   }
@@ -240,7 +240,7 @@ const Store = (() => {
   }
 
   const quickOpacityKey = 'quickBgOpacity';
-  const defaultQuickOpacity = 85;
+  const defaultQuickOpacity = 50;
   function clampQuickOpacity(value) {
     const parsed = Math.round(Number(value));
     return Number.isFinite(parsed) ? Math.min(100, Math.max(40, parsed)) : defaultQuickOpacity;
@@ -257,6 +257,20 @@ const Store = (() => {
     return saved == null ? defaultQuickOpacity : clampQuickOpacity(saved);
   }
 
+  const languageKey = 'language';
+  async function language(value) {
+    if (value !== undefined) {
+      const normalized = I18n.set(value);
+      if (native) await chrome.storage.local.set({ [languageKey]: normalized });
+      return normalized;
+    }
+    if (native) {
+      const saved = (await chrome.storage.local.get(languageKey))[languageKey];
+      if (saved) return I18n.set(saved);
+    }
+    return I18n.pref();
+  }
+
   function watch(refresh) {
     if (native) {
       const api = chrome.bookmarks;
@@ -265,5 +279,5 @@ const Store = (() => {
     } else window.addEventListener('storage', refresh);
   }
 
-  return { native, load, snapshot, change, patch, recordOpen, edit, remove, restore, settings, aiConsents, grantAiConsent, clearAiConsents, quickOpacity, defaultQuickOpacity, watch };
+  return { native, load, snapshot, change, patch, recordOpen, edit, remove, restore, settings, aiConsents, grantAiConsent, clearAiConsents, quickOpacity, defaultQuickOpacity, language, watch };
 })();

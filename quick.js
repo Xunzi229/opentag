@@ -6,18 +6,30 @@ const QuickSearch = (() => {
   let overlayPort;
   const panel = document.createElement(standalone ? 'section' : 'dialog');
   panel.className = 'quick-panel';
-  panel.setAttribute('aria-label','快捷搜索书签');
+  panel.setAttribute('aria-label',t('quickSearchBookmarks'));
   panel.innerHTML = `
     <div class="quick-head">${icon('search',23)}
-      <input id="quick-input" type="text" role="combobox" aria-label="搜索所有书签，支持全拼和首字母" aria-autocomplete="list" aria-expanded="true" aria-controls="quick-list" placeholder="搜索书签、标签、网址，支持全拼和首字母…" autocomplete="off" spellcheck="false">
-      <button type="button" aria-label="关闭快捷搜索" title="关闭快捷搜索">Esc</button>
+      <input id="quick-input" type="text" role="combobox" aria-label="${esc(t('quickInputAria'))}" aria-autocomplete="list" aria-expanded="true" aria-controls="quick-list" placeholder="${esc(t('quickInputPlaceholder'))}" autocomplete="off" spellcheck="false">
+      <button type="button" aria-label="${esc(t('quickCloseAria'))}" title="${esc(t('quickCloseAria'))}">Esc</button>
     </div>
     <div id="quick-status" role="status"></div>
-    <div id="quick-list" role="listbox" aria-label="匹配的书签"></div>`;
+    <div id="quick-list" role="listbox" aria-label="${esc(t('quickListAria'))}"></div>`;
   document.body.append(panel);
   const input = panel.querySelector('input');
   const list = panel.querySelector('#quick-list');
   const status = panel.querySelector('#quick-status');
+  const closeBtn = panel.querySelector('.quick-head button');
+
+  function applyI18n() {
+    if (standalone) I18n.apply();
+    panel.setAttribute('aria-label', t('quickSearchBookmarks'));
+    input.setAttribute('aria-label', t('quickInputAria'));
+    input.setAttribute('placeholder', t('quickInputPlaceholder'));
+    closeBtn.setAttribute('aria-label', t('quickCloseAria'));
+    closeBtn.setAttribute('title', t('quickCloseAria'));
+    list.setAttribute('aria-label', t('quickListAria'));
+  }
+  applyI18n();
   let items = [];
   let results = [];
   let active = -1;
@@ -30,7 +42,7 @@ const QuickSearch = (() => {
       const index = start + offset;
       const title = item.title || item.host;
       const tags = Core.previewTags(item.tags, input.value, 2).map(tag => `<span class="quick-tag">${esc(tag)}</span>`).join('');
-      const usage = item.lastOpened ? `最近打开：${new Date(item.lastOpened).toLocaleString('zh-CN')} · OpenTag 内打开 ${item.openCount} 次` : '';
+      const usage = item.lastOpened ? t('quickUsage', { time: new Date(item.lastOpened).toLocaleString(I18n.locale()), count: item.openCount }) : '';
       return `<div class="quick-item" id="quick-${index}" role="option" aria-selected="false" data-index="${index}" title="${esc(item.url)}">
         ${siteIcon(item)}<div class="quick-label"><strong>${esc(title)}</strong><span title="${esc(usage || item.url)}">${esc(item.host)} · ${esc(item.folder)}</span></div>
         ${item.star ? icon('star',15) : ''}${tags}<span class="quick-enter">↵</span></div>`;
@@ -56,10 +68,10 @@ const QuickSearch = (() => {
     input.removeAttribute('aria-activedescendant');
     active = -1;
     if (!results.length) {
-      status.textContent = items.length ? '没有匹配的书签，试试其他关键词' : '暂无可打开的网页书签';
+      status.textContent = items.length ? t('quickNoMatch') : t('quickNoBookmarks');
       return;
     }
-    status.textContent = query ? `找到 ${results.length} 个书签` : `最近打开与常用 · 共 ${results.length} 个`;
+    status.textContent = query ? t('quickFound', { count: results.length }) : t('quickRecent', { count: results.length });
     appendResults(40);
     list.scrollTop = 0;
     select(0,false);
@@ -82,19 +94,20 @@ const QuickSearch = (() => {
     results = [];
     input.value = '';
     list.replaceChildren();
-    status.textContent = '正在读取书签…';
+    status.textContent = t('quickLoading');
     if (!standalone) {
       Store.quickOpacity().then(applyOpacity);
       panel.showModal();
     }
     input.focus({preventScroll:true});
     try {
+      await Store.language().then(applyI18n).catch(() => {});
       const data = await Store.load();
       if (current !== request) return;
       items = data.items.filter(item => Core.safeUrl(item.url));
       render();
     } catch {
-      status.textContent = '读取书签失败，请重新打开快捷搜索';
+      status.textContent = t('quickLoadFailed');
     }
   }
 
@@ -113,15 +126,15 @@ const QuickSearch = (() => {
       if (Store.native) {
         const windowId = standalone && source !== null ? Number(source) : undefined;
         const opened = await chrome.runtime.sendMessage({type:'open-bookmark', id:item.id, url:item.url, windowId});
-        if (!opened) throw new Error('打开失败');
+        if (!opened) throw new Error(t('quickOpenFailed'));
       } else {
         window.open(item.url,'_blank','noopener,noreferrer');
-        await Store.recordOpen(item.id).catch(() => console.warn('未能保存书签打开记录'));
+        await Store.recordOpen(item.id).catch(() => console.warn(t('openRecordFailed')));
       }
       dismiss();
     } catch {
       opening = false;
-      status.textContent = '打开失败，请重新选择书签';
+      status.textContent = t('quickOpenFailed');
     }
   }
 
@@ -174,5 +187,5 @@ const QuickSearch = (() => {
     document.querySelector('#quick-trigger').onclick = show;
     panel.onclick = event => { if (event.target === panel) dismiss(); };
   }
-  return { show, applyOpacity };
+  return { show, applyOpacity, applyI18n };
 })();

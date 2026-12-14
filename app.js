@@ -6,8 +6,9 @@ const modal = $('#modal');
 const popover = $('#popover');
 const selected = new Set();
 const state = { page: 'all', query: '', filters: [], folderRules: new Map(), includeChildren: true, sort: 'newest', layout: localStorage.getItem('layout') || 'grid', limit: 90 };
-const sorts = { newest: '最近添加', oldest: '最早添加', title: '标题排序', site: '网站域名', browser: '浏览器原顺序' };
-const views = [ ['all','全部书签','bookmark'], ['star','星标书签','star'], ['recent','最近添加','clock-3'], ['pending','待打标','tags'], ['duplicates','重复书签','copy'], ['domains','域名分组','globe'] ];
+const sortKeys = { newest: 'sortNewest', oldest: 'sortOldest', title: 'sortTitle', site: 'sortSite', browser: 'sortBrowser' };
+const sortLabel = key => t(sortKeys[key]);
+const views = [ ['all','all','bookmark'], ['star','star','star'], ['recent','recent','clock-3'], ['pending','pending','tags'], ['duplicates','duplicates','copy'], ['domains','domains','globe'] ];
 const hideWhenEmpty = new Set(['star', 'recent', 'pending', 'duplicates']);
 const domainLimits = new Map();
 const domainBatch = 24;
@@ -50,14 +51,14 @@ function renderNav() {
       <span class="${color}">${icon(symbol,19)}</span><span class="truncate">${esc(title)}</span><span class="count">${key === 'domains' ? domainCount : groups[key].length}</span></button>`;
   }
   const visibleViews = views.filter(([key]) => !hideWhenEmpty.has(key) || groups[key].length > 0);
-  $('#nav').innerHTML = visibleViews.map(view => navRow(...view)).join('') + `
-    <div class="section-title">我的分类${small('category','新建分类','plus')}</div>` +
-    library.categories.map((name, index) => navRow('cat:' + name, name, 'folder', 'folder color' + index % 6)).join('') +
-    navRow('other','未分类','folder','folder gray');
-  $('#management').innerHTML = action('tabs','标签页管理','panels-top-left','nav-item') +
-    `<button class="nav-item" data-action="bin">${icon('trash-2')}回收站<span class="count">${library.bin.length || ''}</span></button>`;
+  $('#nav').innerHTML = visibleViews.map(([key, labelKey, symbol]) => navRow(key, t(labelKey), symbol)).join('') + `
+    <div class="section-title">${esc(t('myCategories'))}${small('category',t('newCategory'),'plus')}</div>` +
+    library.categories.map((name, index) => navRow('cat:' + name, I18n.cat(name), 'folder', 'folder color' + index % 6)).join('') +
+    navRow('other',t('uncategorized'),'folder','folder gray');
+  $('#management').innerHTML = action('tabs',t('tabManager'),'panels-top-left','nav-item') +
+    `<button class="nav-item" data-action="bin">${icon('trash-2')}${esc(t('recycleBin'))}<span class="count">${library.bin.length || ''}</span></button>`;
   const paused = config?.autoTag === 'remote' && !config.autoApproved;
-  $('#ai-mode').textContent = config?.keyUnavailable ? '需填写密钥' : paused ? '需确认授权' : config?.remote ? '模型模式' : '本地模式';
+  $('#ai-mode').textContent = config?.keyUnavailable ? t('modeKeyMissing') : paused ? t('modeNeedApprove') : config?.remote ? t('modeRemote') : t('modeLocal');
 }
 
 const labelCounts = Core.labelCounts;
@@ -72,9 +73,9 @@ function selectedLocations() {
   if (!state.folderRules.size) return [];
   const paths = new Map(library.locations.map(folder => [folder.id, folder.path]));
   return [...state.folderRules].map(([id, included]) => {
-    const path = paths.get(id) || '原文件夹已移除';
-    if (!included) return {id, name: `排除：${path}`};
-    return {id, name: state.includeChildren ? path : `${path}（仅本层）`};
+    const path = paths.get(id) || t('removedFolder');
+    if (!included) return {id, name: t('excludeFolder', { path })};
+    return {id, name: state.includeChildren ? path : t('directOnly', { path })};
   });
 }
 
@@ -86,20 +87,20 @@ function card(item) {
   const title = item.title || item.host || item.url;
   const checked = selected.has(item.id);
   const address = Core.safeUrl(item.url) ? `href="${esc(item.url)}" target="_blank" rel="noreferrer"` : `data-action="edit" data-value="${esc(item.id)}"`;
-  const note = item.note || item.category || item.url;
+  const note = item.note || (item.category ? I18n.cat(item.category) : '') || item.url;
   const labels = Core.previewTags(item.tags, state.query, 3).map((tag, index) => chip(tag, index)).join('');
   return `<article class="card ${checked ? 'chosen' : ''}" data-id="${esc(item.id)}">
     <div class="card-heading">
       <div class="card-top">
-        <label class="site">${siteIcon(item)}<input type="checkbox" class="pick" ${checked ? 'checked' : ''} aria-label="选择 ${esc(title)}"></label>
+        <label class="site">${siteIcon(item)}<input type="checkbox" class="pick" ${checked ? 'checked' : ''} aria-label="${esc(t('selectBookmarkAria', { title }))}"></label>
         <div class="identity"><a class="truncate" title="${esc(title)}" ${address}>${esc(title)}</a><div class="domain truncate" title="${esc(item.url)}">${esc(item.host || item.url)}</div></div>
       </div>
       ${folderLine(item)}
     </div>
-    ${small('star',item.star ? '取消星标' : '添加星标','star',item.id,item.star ? 'starred' : 'star')}
+    ${small('star',item.star ? t('unstar') : t('addStar'),'star',item.id,item.star ? 'starred' : 'star')}
     <p class="note" title="${esc(note)}">${esc(note)}</p>
-    <div class="chips">${labels || action('edit','待打标','', 'chip untagged',item.id)}${item.tags.length > 3 ? action('edit','+' + (item.tags.length - 3),'','chip',item.id) : ''}</div>
-    ${small('menu','更多操作','ellipsis',item.id,'dots')}
+    <div class="chips">${labels || action('edit',t('pending'),'', 'chip untagged',item.id)}${item.tags.length > 3 ? action('edit','+' + (item.tags.length - 3),'','chip',item.id) : ''}</div>
+    ${small('menu',t('moreActions'),'ellipsis',item.id,'dots')}
   </article>`;
 }
 
@@ -114,7 +115,7 @@ function groupDomains(items) {
 
 function domainCards(host, limit) {
   const items = domainGroups.get(host);
-  const more = items.length > limit ? action('moreDomain',`加载更多 · 剩余 ${items.length - limit} 个书签`,'chevron-down','tool domain-more',host) : '';
+  const more = items.length > limit ? action('moreDomain',t('loadMoreDomain', { count: items.length - limit }),'chevron-down','tool domain-more',host) : '';
   return items.slice(0,limit).map(card).join('') + more;
 }
 
@@ -125,15 +126,15 @@ function renderDomains() {
     return left.localeCompare(right);
   });
   return entries.slice(0,state.limit).map(([host, items], index) => {
-    const name = host || '无域名';
+    const name = host || t('noDomain');
     const limit = domainLimits.get(host) ?? (entries.length === 1 ? domainBatch : 0);
     const preview = items.slice(0,3).map(item => item.title || item.url).join(' · ');
     return `<section class="domain-group">
       <div class="domain-head">
-        <input type="checkbox" class="domain-pick" data-domain="${esc(host)}" aria-label="选择 ${esc(name)} 下的 ${items.length} 个书签">
+        <input type="checkbox" class="domain-pick" data-domain="${esc(host)}" aria-label="${esc(t('selectDomainAria', { name, count: items.length }))}">
         <button class="domain-toggle" data-action="toggleDomain" data-value="${esc(host)}" aria-expanded="${!!limit}" aria-controls="domain-${index}">
           ${host ? siteIcon(items[0]) : icon('globe',24)}<strong title="${esc(name)}">${esc(name)}</strong>
-          <span class="domain-count">${items.length} 个书签</span>
+          <span class="domain-count">${esc(t('bookmarkCount', { count: items.length }))}</span>
           <span class="domain-preview truncate">${esc(preview)}</span>
           <span class="domain-selected"></span>${icon('chevron-down',17)}
         </button>
@@ -149,7 +150,7 @@ function updateDomainSelection() {
     const count = items.filter(item => selected.has(item.id)).length;
     box.checked = count === items.length;
     box.indeterminate = count > 0 && !box.checked;
-    box.parentElement.querySelector('.domain-selected').textContent = count ? `已选 ${count}` : '';
+    box.parentElement.querySelector('.domain-selected').textContent = count ? t('selectedShort', { count }) : '';
   }
 }
 
@@ -167,17 +168,17 @@ function renderTools() {
   $('#all').checked = !!count && count === visible.length;
   $('#all').indeterminate = !!count && count < visible.length;
   $('#all').disabled = !visible.length;
-  $('#all').title = `选择当前筛选结果中的全部 ${visible.length} 个书签，包括尚未加载的书签`;
-  $('.select-all span').textContent = count ? `已选 ${count} 项` : '全选';
+  $('#all').title = t('selectAllTitle', { count: visible.length });
+  $('.select-all span').textContent = count ? t('selectedCount', { count }) : t('selectAll');
   if (count) {
-    $('#tools').innerHTML = action('ai','打标','sparkles','tool accent') + action('batch','批量编辑','pencil','tool') + action('delete','删除','trash-2','tool danger') + action('cancel','取消选择','','tool');
+    $('#tools').innerHTML = action('ai',t('tag'),'sparkles','tool accent') + action('batch',t('batchEdit'),'pencil','tool') + action('delete',t('delete'),'trash-2','tool danger') + action('cancel',t('cancelSelect'),'','tool');
   } else {
-    $('#tools').innerHTML = (state.page === 'duplicates' ? action('redundant','保留每组一项，选中其余','','tool accent') : '') +
-      (domainGroups ? `<button class="tool" data-action="domainOrder" title="${domainsByName ? '按书签数量从多到少排列' : '按域名 A–Z 排列'}">${icon('arrow-down-wide-narrow',17)}${domainsByName ? '域名 A–Z' : '书签数优先'}</button>` : '') +
-      `<button class="tool ${state.folderRules.size ? 'accent' : ''}" data-action="location">${icon('folder',16)}书签位置${icon('chevron-down',14)}</button>
-       <button class="tool" data-action="filter">${icon('sliders-horizontal',16)}标签筛选${icon('chevron-down',14)}</button>
-       <button class="tool" data-action="sort">${domainGroups ? '组内：' + sorts[domainSort] : icon('arrow-down-wide-narrow',17) + sorts[state.sort]}${icon('chevron-down',14)}</button>
-       <div class="switch">${small('layout','卡片视图','layout-grid','grid')}${small('layout','列表视图','list','list')}</div>`;
+    $('#tools').innerHTML = (state.page === 'duplicates' ? action('redundant',t('keepOneSelectRest'),'','tool accent') : '') +
+      (domainGroups ? `<button class="tool" data-action="domainOrder" title="${esc(domainsByName ? t('domainOrderByCountTitle') : t('domainOrderByNameTitle'))}">${icon('arrow-down-wide-narrow',17)}${esc(domainsByName ? t('domainAZ') : t('domainByCount'))}</button>` : '') +
+      `<button class="tool ${state.folderRules.size ? 'accent' : ''}" data-action="location">${icon('folder',16)}${esc(t('bookmarkLocation'))}${icon('chevron-down',14)}</button>
+       <button class="tool" data-action="filter">${icon('sliders-horizontal',16)}${esc(t('tagFilter'))}${icon('chevron-down',14)}</button>
+       <button class="tool" data-action="sort">${domainGroups ? esc(t('groupSortPrefix') + sortLabel(domainSort)) : icon('arrow-down-wide-narrow',17) + esc(sortLabel(state.sort))}${icon('chevron-down',14)}</button>
+       <div class="switch">${small('layout',t('cardView'),'layout-grid','grid')}${small('layout',t('listView'),'list','list')}</div>`;
   }
   updateLayout();
 }
@@ -194,21 +195,22 @@ function render() {
   domainGroups = byDomain ? groupDomains(visible) : null;
   const shown = new Set(visible.map(item => item.id));
   for (const id of selected) if (!shown.has(id)) selected.delete(id);
-  const name = views.find(view => view[0] === state.page)?.[1] || (state.page === 'other' ? '未分类' : state.page.slice(4));
+  const viewEntry = views.find(view => view[0] === state.page);
+  const name = viewEntry ? t(viewEntry[1]) : (state.page === 'other' ? t('uncategorized') : I18n.cat(state.page.slice(4)));
   $('#title').textContent = name;
   const pending = visible.filter(item => !item.tags.length).length;
-  const sub = {recent:'最近 7 天', duplicates:'已忽略常见跟踪参数', pending:'尚未添加标签'}[state.page] || `<b>${pending}</b> 个待打标`;
-  const count = domainGroups ? `<b>${domainGroups.size}</b> 个分组 <i>·</i> ` : '';
-  $('#summary').innerHTML = `共 ${count}<b>${visible.length}</b> 个书签 <i>·</i> ${sub}`;
-  const locationChips = selectedLocations().map(({id, name}) => `<button class="chip tone0" data-action="clearLocation" data-value="${esc(id)}" title="移除位置筛选：${esc(name)}">${icon('folder',14)}<span class="truncate">${esc(name)}</span>${icon('x',13)}</button>`).join('');
+  const sub = {recent:t('summaryRecent'), duplicates:t('summaryDuplicates'), pending:t('summaryPending')}[state.page] || t('summaryPendingCount', { count: pending });
+  const count = domainGroups ? t('summaryGroups', { count: domainGroups.size }) : '';
+  $('#summary').innerHTML = t('summaryLine', { groups: count, total: visible.length, sub });
+  const locationChips = selectedLocations().map(({id, name}) => `<button class="chip tone0" data-action="clearLocation" data-value="${esc(id)}" title="${esc(t('removeLocationFilter', { name }))}">${icon('folder',14)}<span class="truncate">${esc(name)}</span>${icon('x',13)}</button>`).join('');
   $('#filters').innerHTML = locationChips + state.filters.map((tag, index) => chip(tag, index, true)).join('');
   renderTools();
   const filtering = state.query || state.filters.length || state.folderRules.size;
   const cards = domainGroups ? renderDomains() : visible.slice(0, state.limit).map(card).join('');
-  $('#cards').innerHTML = cards || `<div class="empty">${icon('inbox',38)}<h3>${filtering ? '没有匹配的书签' : '这里还没有书签'}</h3>${filtering ? action('clear','清除搜索和筛选') : action('add','添加书签','plus')}</div>`;
+  $('#cards').innerHTML = cards || `<div class="empty">${icon('inbox',38)}<h3>${esc(filtering ? t('emptyMatch') : t('emptyHere'))}</h3>${filtering ? action('clear',t('clearFilters')) : action('add',t('addBookmark'),'plus')}</div>`;
   if (domainGroups) updateDomainSelection();
   const remaining = (domainGroups?.size ?? visible.length) - state.limit;
-  $('#more').innerHTML = remaining > 0 ? action('more',`加载更多 · 剩余 ${remaining}${domainGroups ? ' 个分组' : ''}`) : '';
+  $('#more').innerHTML = remaining > 0 ? action('more', domainGroups ? t('loadMoreGroups', { count: remaining }) : t('loadMore', { count: remaining })) : '';
 }
 
 async function refresh() {
@@ -241,8 +243,8 @@ function popup(anchor, html) {
 }
 
 function itemMenu(button, item) {
-  popup(button, action('edit','编辑书签','pencil','option',item.id) + action('copy','复制网址','link-2','option',item.id) +
-    action('ai','智能打标','sparkles','option',item.id) + (item.readOnly ? '' : action('delete','删除书签','trash-2','option danger',item.id)));
+  popup(button, action('edit',t('editBookmark'),'pencil','option',item.id) + action('copy',t('copyUrl'),'link-2','option',item.id) +
+    action('ai',t('smartTag'),'sparkles','option',item.id) + (item.readOnly ? '' : action('delete',t('deleteBookmark'),'trash-2','option danger',item.id)));
 }
 
 function checkSelection() {
@@ -278,8 +280,8 @@ const actions = {
   layout(value) { state.layout = value; localStorage.setItem('layout',value); updateLayout(); },
   sort(value, button) {
     const current = domainGroups ? domainSort : state.sort;
-    const options = Object.entries(sorts).filter(([key]) => !domainGroups || key !== 'site');
-    popup(button, options.map(([key, name]) => action('order',name, key === current ? 'check' : '', 'option',key)).join(''));
+    const options = Object.keys(sortKeys).filter(key => !domainGroups || key !== 'site');
+    popup(button, options.map(key => action('order', sortLabel(key), key === current ? 'check' : '', 'option', key)).join(''));
   },
   order(value) {
     if (domainGroups) domainSort = value;
@@ -308,7 +310,7 @@ const actions = {
       const keep = group.find(item => item.readOnly) || group.find(item => item.star) || group[0];
       for (const item of group) if (item !== keep && !item.readOnly) selected.add(item.id);
     }
-    if (!selected.size) notify('当前结果中没有可选择的重复项');
+    if (!selected.size) notify(t('noDuplicatesSelectable'));
     checkSelection();
   },
   menu(value, button, item) { itemMenu(button, item); },
@@ -320,7 +322,7 @@ const actions = {
       $(`[data-action=star][data-value="${CSS.escape(value)}"]`)?.classList.add('star-changed');
     } finally { button.disabled = false; }
   },
-  async copy(value, button, item) { await navigator.clipboard.writeText(item.url); notify('网址已复制'); }
+  async copy(value, button, item) { await navigator.clipboard.writeText(item.url); notify(t('urlCopied')); }
 };
 
 document.addEventListener('click', async event => {
@@ -342,7 +344,7 @@ $('#all').onchange = event => {
 function trackBookmarkLink(event) {
   if (event.defaultPrevented || (event.type === 'auxclick' ? event.button !== 1 : event.button !== 0)) return;
   const link = event.target.closest('.identity a[href]');
-  if (link) Store.recordOpen(link.closest('article').dataset.id).catch(() => notify('未能保存书签打开记录'));
+  if (link) Store.recordOpen(link.closest('article').dataset.id).catch(() => notify(t('openRecordFailed')));
 }
 $('#cards').addEventListener('click', trackBookmarkLink);
 $('#cards').addEventListener('auxclick', trackBookmarkLink);
@@ -381,7 +383,14 @@ document.addEventListener('keydown', event => {
 });
 window.addEventListener('scroll', () => { popover.hidden = true; });
 window.addEventListener('resize', () => { popover.hidden = true; });
+I18n.apply();
 $$('[data-icon]').forEach(span => { span.innerHTML = icon(span.dataset.icon,19); });
+Store.language().then(() => {
+  I18n.apply();
+  if (typeof QuickSearch !== 'undefined' && QuickSearch.applyI18n) QuickSearch.applyI18n();
+  if (typeof ShortcutSettings !== 'undefined' && ShortcutSettings.refresh) ShortcutSettings.refresh();
+  if (library) { renderNav(); render(); }
+}).catch(() => {});
 Store.watch(() => {
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(() => refresh().catch(report), 200);

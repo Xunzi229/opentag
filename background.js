@@ -1,5 +1,9 @@
 chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
-importScripts('core.js', 'store.js', 'ai.js', 'auto-tag.js', 'quick-overlay.js');
+importScripts('i18n.js', 'core.js', 'store.js', 'ai.js', 'auto-tag.js', 'quick-overlay.js');
+Store.language().catch(() => {});
+chrome.storage.onChanged.addListener(changes => {
+  if (changes.language?.newValue) I18n.set(changes.language.newValue);
+});
 
 chrome.action.onClicked.addListener(async () => {
   const url = chrome.runtime.getURL('index.html');

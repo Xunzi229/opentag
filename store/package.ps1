@@ -42,7 +42,7 @@ try {
     if ($manifest.manifest_version -ne 3 -or $manifest.version -notmatch '^\d+(\.\d+){1,3}$') { throw 'Invalid manifest' }
     if ($manifest.host_permissions -or $manifest.content_scripts) { throw 'Review new host access before packaging' }
     $files = @('manifest.json','index.html','quick.html','style.css','buttons.css','quick.css',
-        'ai.js','app.js','auto-tag.js','background.js','core.js','demo.js','dialogs.js','quick-overlay.js',
+        'ai.js','app.js','auto-tag.js','background.js','core.js','demo.js','dialogs.js','i18n.js','quick-overlay.js',
         'quick.js','shortcut.js','store.js','tools.js','ui.js','assets/icons.js','assets/pinyin-pro.js',
         'assets/16.png','assets/48.png','assets/128.png','assets/logo.svg','assets/sky.png',
         'assets/LUCIDE-LICENSE.txt','assets/PINYIN-PRO-LICENSE.txt','assets/SIMPLE-ICONS-LICENSE.md',

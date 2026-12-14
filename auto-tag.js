@@ -55,7 +55,7 @@
     if (!items.length) return;
     const remote = mode !== 'local';
     if (remote && !await chrome.permissions.contains(AI.permission(settings))) {
-      throw new Error('请重新保存 AI 设置并授予模型访问权限');
+      throw new Error(t('autoNeedPermission'));
     }
     const answers = remote
       ? await AI.suggest(settings, items, library.categories, AbortSignal.timeout(25000))
@@ -89,7 +89,7 @@
       });
       return applied;
     });
-    return `${remote ? 'AI 模型' : '本地规则'} · 已打标 ${count} / ${items.length} 条`;
+    return t('autoTagDone', { engine: remote ? t('engineAiShort') : t('engineLocalShort'), count, total: items.length });
   }
 
   async function run() {
@@ -103,8 +103,8 @@
         try {
           message = await processBatch(batch);
         } catch (error) {
-          const reason = error.name === 'TimeoutError' ? '模型响应超时' : error.message;
-          message = `打标失败：${reason}。可在「待打标」中手动重试。`;
+          const reason = error.name === 'TimeoutError' ? t('autoTagTimeout') : error.message;
+          message = t('autoTagFailed', { reason });
         }
         if (message) await chrome.storage.local.set({ lastAutoTag: { time: Date.now(), message } });
       }

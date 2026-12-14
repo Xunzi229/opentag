@@ -1,6 +1,6 @@
-function mountQuickOverlay(url, token, opacity = 85) {
+function mountQuickOverlay(url, token, opacity = 50) {
   if (globalThis.openTagOverlay?.isConnected) return true;
-  const pct = Math.min(100, Math.max(40, Math.round(Number(opacity) || 85)));
+  const pct = Math.min(100, Math.max(40, Math.round(Number(opacity) || 50)));
   const alpha = pct / 100;
   const blur = pct < 100 ? Math.round(12 + (100 - pct) * 0.16) : 0;
   return new Promise(resolve => {

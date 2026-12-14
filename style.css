@@ -189,7 +189,7 @@ dialog:has(#locations) { width: min(740px, 94vw); }
 .location-row:has(:checked) { background: var(--tint); }
 #locations .location-row:is(:hover, :has(:checked, :indeterminate)) :is(.location, .count, .location-toggle) { color: var(--blue); }
 #locations p { text-align: center; padding: 20px; }
-#toast { color: white; background: #222f48; padding: 12px 20px; border-radius: 10px; inset: auto 12px 40px; margin: auto; border: none; max-width: min(460px,90vw); overflow-wrap: anywhere; box-shadow: 0 5px 24px #14193124; }
+#toast { color: white; background: #222f48; padding: 12px 20px; border-radius: 10px; inset: 24px 12px auto; margin: auto; border: none; max-width: min(460px,90vw); overflow-wrap: anywhere; box-shadow: 0 5px 24px #14193124; }
 body:has(dialog[open]) { overflow: hidden; }
 dialog { background: white; color: var(--ink); border: 0; box-shadow: 0 16px 80px #101b4430; padding: 0; border-radius: 20px; width: min(496px,94vw); }
 dialog.wide { width: min(670px,94vw); }

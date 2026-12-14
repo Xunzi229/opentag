@@ -9,9 +9,9 @@ html.quick-embedded, html.quick-embedded body, html.quick-embedded .quick-panel 
 }
 dialog.quick-panel {
   width: min(820px, 94vw); max-height: min(550px, 92dvh); border-radius: 19px;
-  background: rgb(255 255 255 / var(--quick-bg-alpha, 0.85));
-  backdrop-filter: blur(var(--quick-bg-blur, 14px)) saturate(160%);
-  -webkit-backdrop-filter: blur(var(--quick-bg-blur, 14px)) saturate(160%);
+  background: rgb(255 255 255 / var(--quick-bg-alpha, 0.5));
+  backdrop-filter: blur(var(--quick-bg-blur, 20px)) saturate(160%);
+  -webkit-backdrop-filter: blur(var(--quick-bg-blur, 20px)) saturate(160%);
   box-shadow: 0 18px 70px #0c173a42, inset 0 0 0 1px rgb(255 255 255 / var(--quick-bg-border, 0.55));
 }
 .quick-panel .icon { flex: none; stroke: currentColor; stroke-width: 1.85; stroke-linecap: round; stroke-linejoin: round; fill: none; }

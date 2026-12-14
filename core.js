@@ -1,12 +1,12 @@
 const Core = (() => {
   const categories = ['开发技术', '设计灵感', '人工智能', '效率工具', '学习资源', '生活娱乐'];
   const rules = [
-    [2, /chatgpt|openai|deepseek|claude|gemini|huggingface|midjourney|人工智能|大模型|机器学习|\bai\b/i, 'AI'],
-    [1, /dribbble|figma|behance|awwwards|设计|配色|图标|插画|unsplash|pinterest|design|\bui\b/i, '设计'],
-    [4, /coursera|udemy|学习|教程|课程|大学|wikipedia|arxiv|教育/i, '学习'],
-    [0, /github|gitlab|开发|编程|代码|技术|前端|python|react|vue|javascript|stack\s?overflow|developer|vercel|tailwind|localhost/i, '开发'],
-    [3, /notion|slack|linear|效率|工具|在线转换|飞书|文档|trello|obsidian|office|docs/i, '工具'],
-    [5, /youtube|bilibili|spotify|netflix|旅行|音乐|美食|视频|电影|购物|douban/i, '生活']
+    [2, /chatgpt|openai|deepseek|claude|gemini|huggingface|midjourney|人工智能|大模型|机器学习|\bai\b/i, 'AI', 'AI'],
+    [1, /dribbble|figma|behance|awwwards|设计|配色|图标|插画|unsplash|pinterest|design|\bui\b/i, '设计', 'Design'],
+    [4, /coursera|udemy|学习|教程|课程|大学|wikipedia|arxiv|教育/i, '学习', 'Learning'],
+    [0, /github|gitlab|开发|编程|代码|技术|前端|python|react|vue|javascript|stack\s?overflow|developer|vercel|tailwind|localhost/i, '开发', 'Development'],
+    [3, /notion|slack|linear|效率|工具|在线转换|飞书|文档|trello|obsidian|office|docs/i, '工具', 'Tools'],
+    [5, /youtube|bilibili|spotify|netflix|旅行|音乐|美食|视频|电影|购物|douban/i, '生活', 'Lifestyle']
   ];
 
   function host(url) {
@@ -181,7 +181,7 @@ const Core = (() => {
       browser: (left, right) => left.order - right.order,
       newest: (left, right) => right.dateAdded - left.dateAdded,
       oldest: (left, right) => left.dateAdded - right.dateAdded,
-      title: (left, right) => left.title.localeCompare(right.title, 'zh-CN'),
+      title: (left, right) => left.title.localeCompare(right.title, typeof I18n !== 'undefined' ? I18n.locale() : 'zh-CN'),
       site: (left, right) => left.host.localeCompare(right.host)
     };
     return found.sort(sorts[sort]);
@@ -206,7 +206,8 @@ const Core = (() => {
     }
     const site = item.host.split('.')[0];
     const includeSite = !specific.length || (!/^(www|app|developer|docs|login|console|portal)$/i.test(site) && !specific.some(term => nameKey(term).replace(/\s/g,'') === site));
-    const labels = mergeTags([], [...specific, ...tags([match?.[2],includeSite && site])]);
+    const ruleTag = match ? (typeof I18n !== 'undefined' && I18n.isEn() ? match[3] : match[2]) : '';
+    const labels = mergeTags([], [...specific, ...tags([ruleTag, includeSite && site])]);
     return {category, tags: labels};
   }
 

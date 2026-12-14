@@ -23,9 +23,9 @@ const ShortcutSettings = (() => {
   }
 
   function display() {
-    trigger.querySelector('kbd').textContent = shortcut || '快捷搜索';
-    trigger.title = `快捷搜索所有书签${shortcut ? ' · ' + shortcut : ''}（在「设置 → 快捷搜索」中修改）`;
-    const label = shortcut ? '有冲突' : '待设置';
+    trigger.querySelector('kbd').textContent = shortcut || t('quickSearch');
+    trigger.title = shortcut ? t('quickTriggerTitleKey', { shortcut }) : t('quickTriggerTitleNoKey');
+    const label = shortcut ? t('shortcutConflict') : t('shortcutUnset');
     for (const tag of [badge, $('#settings-shortcut-badge')]) {
       if (!tag) continue;
       tag.hidden = !warning;
@@ -33,7 +33,7 @@ const ShortcutSettings = (() => {
       tag.title = warning;
     }
     if (!$('#shortcut-keys')) return;
-    $('#shortcut-keys').innerHTML = shortcut ? shortcut.split('+').map(key => `<kbd>${esc(key)}</kbd>`).join(' + ') : '未绑定';
+    $('#shortcut-keys').innerHTML = shortcut ? shortcut.split('+').map(key => `<kbd>${esc(key)}</kbd>`).join(' + ') : esc(t('unbound'));
     $('#shortcut-issue').hidden = !warning;
     $('#shortcut-issue').textContent = warning;
     const testButton = $('#shortcut-test');
@@ -47,19 +47,19 @@ const ShortcutSettings = (() => {
       try {
         const commands = await chrome.commands.getAll();
         binding = commands.find(entry => entry.name === command)?.shortcut || '';
-        if (!binding) issue = '快捷搜索未绑定，可能已被其他扩展占用，或已手动清除。请重新指定快捷键。';
+        if (!binding) issue = t('shortcutUnboundIssue');
         else if (commands.some(entry => entry.name !== command && entry.shortcut === binding)) {
-          issue = '此快捷键与 OpenTag 的另一个操作冲突，请换一个组合。';
+          issue = t('shortcutDuplicateIssue');
         } else if (/^(Ctrl|Command|⌘)\+?K$/i.test(binding)) {
-          issue = '此快捷键与管理页的当前视图搜索冲突，建议更换组合。';
+          issue = t('shortcutCtrlKIssue');
         }
       } catch {
         binding = '';
-        issue = '无法读取浏览器快捷键，请在扩展快捷键页面检查绑定。';
+        issue = t('shortcutReadError');
       }
     }
     if (shortcut !== binding || warning !== issue) {
-      if (issue && !modal.open) notify('快捷搜索需要检查，请打开「设置 → 快捷搜索」');
+      if (issue && !modal.open) notify(t('shortcutCheckNotify'));
       shortcut = binding;
       warning = issue;
       testResult('');
@@ -70,32 +70,32 @@ const ShortcutSettings = (() => {
   function html() {
     return `
       <div class="segments" id="quick-settings-tabs">
-        <button type="button" class="active" aria-pressed="true" aria-controls="quick-tab-shortcut">${icon('keyboard',16)}快捷键</button>
-        <button type="button" aria-pressed="false" aria-controls="quick-tab-appearance">${icon('sparkles',16)}搜索框外观</button>
+        <button type="button" class="active" aria-pressed="true" aria-controls="quick-tab-shortcut">${icon('keyboard',16)}${esc(t('tabShortcut'))}</button>
+        <button type="button" aria-pressed="false" aria-controls="quick-tab-appearance">${icon('sparkles',16)}${esc(t('tabAppearance'))}</button>
       </div>
       <div id="quick-tab-shortcut" class="stack">
-        <div class="shortcut-binding"><strong>${icon('search',18)}快捷搜索书签</strong><span id="shortcut-keys"></span></div>
+        <div class="shortcut-binding"><strong>${icon('search',18)}${esc(t('quickSearchBookmarks'))}</strong><span id="shortcut-keys"></span></div>
         <p class="hint shortcut-alert" id="shortcut-issue" role="alert" hidden></p>
         ${Store.native ? `
-          <p class="muted">默认 ${suggestedHint}。点击「修改快捷键」，在浏览器中找到 OpenTag 的「快捷搜索书签」，点铅笔后按下新组合。返回这里会自动更新。</p>
-          <div class="inline"><button type="button" class="btn primary" id="shortcut-edit">${icon('external-link',16)}修改快捷键</button>
-            <button type="button" class="btn secondary" id="shortcut-test">测试快捷键</button></div>
+          <p class="muted">${esc(t('shortcutDefaultDesc', { shortcut: suggestedHint }))}</p>
+          <div class="inline"><button type="button" class="btn primary" id="shortcut-edit">${icon('external-link',16)}${esc(t('editShortcut'))}</button>
+            <button type="button" class="btn secondary" id="shortcut-test">${esc(t('testShortcut'))}</button></div>
           <p class="hint" id="shortcut-result" role="status" hidden></p>
-          <p class="muted">浏览器在前台时生效，仅在普通网页和 OpenTag 管理页激活，浏览器设置页及其他扩展页面不会触发。如果没有弹窗，请检查输入法简繁切换、系统快捷键或其他扩展是否占用了该组合。</p>`
-          : '<p class="hint">演示模式仅支持在本页试用默认组合。安装扩展后可在浏览器中修改和测试快捷键。</p>'}
+          <p class="muted">${esc(t('shortcutScopeNote'))}</p>`
+          : `<p class="hint">${esc(t('shortcutDemoNote'))}</p>`}
       </div>
       <div id="quick-tab-appearance" class="stack" hidden>
         <div class="quick-opacity-box">
           <div class="quick-opacity-head">
-            <label for="quick-opacity">搜索框背景不透明度</label>
-            <span class="quick-opacity-actions"><strong id="quick-opacity-value"></strong><button type="button" class="link-btn" id="quick-opacity-reset">恢复默认</button></span>
+            <label for="quick-opacity">${esc(t('quickOpacityLabel'))}</label>
+            <span class="quick-opacity-actions"><strong id="quick-opacity-value"></strong><button type="button" class="link-btn" id="quick-opacity-reset">${esc(t('restoreDefault'))}</button></span>
           </div>
-          <input type="range" id="quick-opacity" min="40" max="100" step="1" value="${Store.defaultQuickOpacity}" aria-label="搜索框背景不透明度">
-          <div class="quick-opacity-scale"><span>更透明（40%）</span><span>毛玻璃效果</span><span>完全不透明（100%）</span></div>
+          <input type="range" id="quick-opacity" min="40" max="100" step="1" value="${Store.defaultQuickOpacity}" aria-label="${esc(t('quickOpacityLabel'))}">
+          <div class="quick-opacity-scale"><span>${esc(t('opacityMoreTransparent'))}</span><span>${esc(t('opacityFrosted'))}</span><span>${esc(t('opacityOpaque'))}</span></div>
           <div class="quick-opacity-stage" aria-hidden="true">
-            <div class="quick-opacity-preview" id="quick-opacity-preview">${icon('search',15)}<span>搜索书签、标签、网址…</span><kbd>Esc</kbd></div>
+            <div class="quick-opacity-preview" id="quick-opacity-preview">${icon('search',15)}<span>${esc(t('opacityPreviewPlaceholder'))}</span><kbd>Esc</kbd></div>
           </div>
-          <p class="muted">拖动滑块实时生效并自动保存。调低不透明度后会开启毛玻璃模糊效果，100% 为纯白不透明背景。</p>
+          <p class="muted">${esc(t('opacityDesc'))}</p>
         </div>
       </div>`;
   }
@@ -148,15 +148,15 @@ const ShortcutSettings = (() => {
     $('#shortcut-edit').onclick = async () => {
       testResult('');
       try { await chrome.tabs.create({ url: settingsUrl }); }
-      catch { testResult(`请在浏览器地址栏打开 ${settingsUrl}`, true); }
+      catch { testResult(t('openShortcutUrlError', { url: settingsUrl }), true); }
     };
     $('#shortcut-test').onclick = () => {
-      testResult(`请在 8 秒内按下 ${shortcut}。看到搜索框后，按 Esc 返回。`);
+      testResult(t('testShortcutPrompt', { shortcut }));
       $('#shortcut-test').disabled = true;
-      testTimer = setTimeout(() => testResult('未收到快捷键。若已按下，可能存在快捷键冲突或系统拦截，请换一个组合再试。', true), 8000);
+      testTimer = setTimeout(() => testResult(t('testShortcutTimeout'), true), 8000);
     };
     const received = name => {
-      if (testTimer && name === command) testResult(`已收到 ${shortcut}，快捷键测试通过。`);
+      if (testTimer && name === command) testResult(t('testShortcutPassed', { shortcut }));
     };
     chrome.commands.onCommand.addListener(received);
     signal.addEventListener('abort', () => {
@@ -183,5 +183,5 @@ const ShortcutSettings = (() => {
     });
   }
   refreshShortcut();
-  return { html, mount };
+  return { html, mount, refresh: refreshShortcut };
 })();
