@@ -83,6 +83,15 @@ const ShortcutSettings = (() => {
           <p class="hint" id="shortcut-result" role="status" hidden></p>
           <p class="muted">${esc(t('shortcutScopeNote'))}</p>`
           : `<p class="hint">${esc(t('shortcutDemoNote'))}</p>`}
+        <div class="shortcut-binding">
+          <label for="quick-copy-modifier"><strong>${icon('copy',18)}${esc(t('copyUrl'))}</strong></label>
+          <select class="field" id="quick-copy-modifier" disabled>
+            ${Object.entries(Store.copyModifiers).map(([key, label]) => {
+              const shortcut = label + 'Enter';
+              return option(key, key === Store.defaultCopyModifier ? t('defaultCopyShortcut', { shortcut }) : shortcut, Store.defaultCopyModifier);
+            }).join('')}
+          </select>
+        </div>
       </div>
       <div id="quick-tab-appearance" class="stack" hidden>
         <div class="quick-opacity-box">
@@ -112,6 +121,22 @@ const ShortcutSettings = (() => {
       }
       $('.modal-body').scrollTop = 0;
     };
+    const copyInput = $('#quick-copy-modifier');
+    Store.quickCopyModifier().then(saved => {
+      copyInput.value = saved;
+      copyInput.disabled = false;
+      copyInput.onchange = async () => {
+        copyInput.disabled = true;
+        try {
+          saved = await Store.quickCopyModifier(copyInput.value);
+        } catch (error) {
+          copyInput.value = saved;
+          report(error);
+        } finally {
+          copyInput.disabled = false;
+        }
+      };
+    }).catch(report);
     const opacityInput = $('#quick-opacity');
     const opacityValue = $('#quick-opacity-value');
     const opacityPreview = $('#quick-opacity-preview');

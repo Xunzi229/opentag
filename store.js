@@ -239,6 +239,24 @@ const Store = (() => {
     }
   }
 
+  const platform = navigator.userAgentData?.platform || navigator.platform || navigator.userAgent;
+  const isMac = /Mac|iPhone|iPad|iPod/i.test(platform);
+  const copyModifiers = {altKey:'Alt+', ctrlKey:'Ctrl+', shiftKey:'Shift+'};
+  if (isMac) copyModifiers.metaKey = '⌘';
+  const defaultCopyModifier = isMac ? 'metaKey' : /\bWin(?:dows|32|64)\b/i.test(platform) ? 'altKey' : 'ctrlKey';
+
+  async function quickCopyModifier(value) {
+    const name = 'quickCopyModifier';
+    if (value !== undefined) {
+      if (!Object.hasOwn(copyModifiers, value)) return;
+      if (native) await chrome.storage.local.set({[name]:value});
+      else localStorage.setItem(name, value);
+      return value;
+    }
+    const saved = native ? (await chrome.storage.local.get(name))[name] : localStorage.getItem(name);
+    return Object.hasOwn(copyModifiers, saved) ? saved : defaultCopyModifier;
+  }
+
   const quickOpacityKey = 'quickBgOpacity';
   const defaultQuickOpacity = 50;
   function clampQuickOpacity(value) {
@@ -281,5 +299,6 @@ const Store = (() => {
 
   const version = native ? (chrome.runtime.getManifest?.().version || '0.0.3') : '0.0.3';
 
-  return { native, version, load, snapshot, change, patch, recordOpen, edit, remove, restore, settings, aiConsents, grantAiConsent, clearAiConsents, quickOpacity, defaultQuickOpacity, language, watch };
+  return { native, version, load, snapshot, change, patch, recordOpen, edit, remove, restore, settings, aiConsents, grantAiConsent, clearAiConsents,
+    quickCopyModifier, copyModifiers, defaultCopyModifier, quickOpacity, defaultQuickOpacity, language, watch };
 })();

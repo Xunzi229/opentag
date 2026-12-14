@@ -1,9 +1,8 @@
 const QuickSearch = (() => {
   const standalone = document.body.classList.contains('quick-window');
   const embedded = standalone && window !== window.top;
-  const isMac = /Mac|iPhone|iPad|iPod/i.test(navigator.userAgentData?.platform || navigator.platform || navigator.userAgent);
-  const copyKeyLabel = isMac ? '⌘' : 'Ctrl+';
-  const isCopyMod = event => isMac ? event.metaKey : event.ctrlKey;
+  let copyModifier = Store.defaultCopyModifier;
+  const isCopyMod = event => event[copyModifier];
   if (embedded) document.documentElement.classList.add('quick-embedded');
   const source = embedded ? null : new URLSearchParams(location.search).get('source');
   let overlayPort;
@@ -32,6 +31,7 @@ const QuickSearch = (() => {
     closeBtn.setAttribute('aria-label', t('quickCloseAria'));
     closeBtn.setAttribute('title', t('quickCloseAria'));
     list.setAttribute('aria-label', t('quickListAria'));
+    const copyKeyLabel = Store.copyModifiers[copyModifier];
     statusHint.textContent = t('quickCopyHint', { key: copyKeyLabel });
     panel.dataset.copyLabel = `${copyKeyLabel}↵ ${t('quickCopyAction')}`;
   }
@@ -62,7 +62,7 @@ const QuickSearch = (() => {
     if (enabled && results[active]) {
       statusHint.textContent = results[active].url;
     } else {
-      statusHint.textContent = t('quickCopyHint', { key: copyKeyLabel });
+      statusHint.textContent = t('quickCopyHint', { key: Store.copyModifiers[copyModifier] });
     }
   }
 
@@ -118,7 +118,10 @@ const QuickSearch = (() => {
     }
     input.focus({preventScroll:true});
     try {
-      await Store.language().then(applyI18n).catch(() => {});
+      const [modifier] = await Promise.all([Store.quickCopyModifier(), Store.language().catch(() => {})]);
+      if (current !== request) return;
+      copyModifier = modifier;
+      applyI18n();
       const data = await Store.load();
       if (current !== request) return;
       items = data.items.filter(item => Core.safeUrl(item.url));

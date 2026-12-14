@@ -41,7 +41,7 @@ try {
     $manifest = Get-Content manifest.json -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($manifest.manifest_version -ne 3 -or $manifest.version -notmatch '^\d+(\.\d+){1,3}$') { throw 'Invalid manifest' }
     if ($manifest.host_permissions -or $manifest.content_scripts) { throw 'Review new host access before packaging' }
-    $files = @('manifest.json','index.html','quick.html','style.css','buttons.css','quick.css',
+    $files = @('manifest.json','LICENSE','index.html','quick.html','style.css','buttons.css','quick.css',
         'ai.js','app.js','auto-tag.js','background.js','core.js','demo.js','dialogs.js','i18n.js','quick-overlay.js',
         'quick.js','shortcut.js','store.js','tools.js','ui.js','assets/icons.js','assets/pinyin-pro.js',
         'assets/16.png','assets/48.png','assets/128.png','assets/logo.svg','assets/sky.png',
@@ -72,7 +72,7 @@ try {
     foreach ($screen in $screens) { Check-Png $screen 1280 800 $true }
     Check-Png 'store/small-440x280.png' 440 280 $true
     Check-Png 'store/marquee-1400x560.png' 1400 560 $true
-    $materials = @('store/LISTING.zh-CN.md','store/LISTING.en.md','store/REVIEW.md','store/RELEASE.md',
+    $materials = @('LICENSE','store/LISTING.zh-CN.md','store/LISTING.en.md','store/REVIEW.md','store/RELEASE.md',
         'store/mock-model.mjs','store/small-440x280.png','store/marquee-1400x560.png','assets/128.png',
         'docs/index.html','docs/site.js','docs/site.css','docs/privacy.html','docs/privacy.css','docs/logo.svg','docs/art.svg') + $screens
     Write-Package "OpenTag-v$($manifest.version).zip" $files

@@ -353,6 +353,7 @@ const I18n = (() => {
 
       // Shortcut & Quick Search settings
       tabShortcut: '快捷键',
+      defaultCopyShortcut: '{shortcut}（默认）',
       tabAppearance: '搜索框外观',
       quickSearchBookmarks: '快捷搜索书签',
       unbound: '未绑定',
@@ -769,6 +770,7 @@ const I18n = (() => {
 
       // Shortcut & Quick Search settings
       tabShortcut: 'Shortcut',
+      defaultCopyShortcut: '{shortcut} (default)',
       tabAppearance: 'Appearance',
       quickSearchBookmarks: 'Quick Search Bookmarks',
       unbound: 'Unbound',

@@ -30,4 +30,4 @@
 
 ## License
 
-OpenTag 暂未指定开源许可证。第三方组件遵循各自的许可证：[Lucide](assets/LUCIDE-LICENSE.txt)、[Simple Icons](assets/SIMPLE-ICONS-LICENSE.md)、[pinyin-pro](assets/PINYIN-PRO-LICENSE.txt)。
+OpenTag 采用 [MIT License](LICENSE)。第三方组件遵循各自的许可证：[Lucide](assets/LUCIDE-LICENSE.txt)、[Simple Icons](assets/SIMPLE-ICONS-LICENSE.md)、[pinyin-pro](assets/PINYIN-PRO-LICENSE.txt)。
