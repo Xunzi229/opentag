@@ -247,6 +247,7 @@ const QuickSearch = (() => {
     });
     document.querySelector('#quick-trigger').onclick = show;
     panel.onclick = event => { if (event.target === panel) dismiss(); };
+    document.addEventListener('visibilitychange', () => { if (document.hidden && panel.open) dismiss(); });
   }
   return { show, applyOpacity, applyI18n };
 })();

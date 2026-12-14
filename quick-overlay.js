@@ -27,10 +27,12 @@ function mountQuickOverlay(url, token, opacity = 50) {
     const channel = new MessageChannel();
     const timer = setTimeout(() => close(false), 1800);
     const dismiss = () => close(true);
+    const onVisibility = () => { if (document.hidden) dismiss(); };
     function close(handled) {
       clearTimeout(timer);
       channel.port1.close();
       window.removeEventListener('pagehide', dismiss);
+      document.removeEventListener('visibilitychange', onVisibility);
       dialog.close();
       host.remove();
       delete globalThis.openTagOverlay;
@@ -51,6 +53,7 @@ function mountQuickOverlay(url, token, opacity = 50) {
     dialog.addEventListener('click', dismiss);
     dialog.addEventListener('cancel', dismiss);
     window.addEventListener('pagehide', dismiss);
+    document.addEventListener('visibilitychange', onVisibility);
     dialog.append(frame);
     root.append(dialog);
     document.documentElement.append(host);
