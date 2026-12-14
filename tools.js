@@ -1,15 +1,9 @@
 async function confirmAI(settings, purpose, signal, count) {
   const target = purpose === 'models' ? AI.apiUrl(settings, 'models') : AI.endpoint(settings);
-  let scope;
-  if (purpose === 'models') {
-    const data = new TextEncoder().encode(JSON.stringify([target.href, Boolean(settings.key)]));
-    scope = [...new Uint8Array(await crypto.subtle.digest('SHA-256',data))].join('-');
-    if (await Store.modelListConsent() === scope) {
-      if (await AI.hasAccess(target)) return !signal.aborted;
-      await Store.modelListConsent(null);
-    }
-    if (signal.aborted) return false;
-  }
+  const domain = `${target.protocol}//${target.hostname.toLowerCase()}`;
+  const consented = await Store.aiConsents();
+  if (consented.includes(domain) && await AI.hasAccess(target)) return !signal.aborted;
+  if (signal.aborted) return false;
   const fields = '提示词、书签标题、域名和参考分类名称' + (settings.useFolderContext ? '，以及直属目录名和同目录参考标题' : '');
   const notices = {
     models: '仅请求可用模型列表，不发送提示词或书签。',
@@ -21,11 +15,10 @@ async function confirmAI(settings, purpose, signal, count) {
   dialog.setAttribute('aria-labelledby','consent-heading');
   dialog.innerHTML = `<form method="dialog"><div class="modal-body stack">
     <h2 id="consent-heading">${purpose === 'auto' ? '允许后台自动发送？' : '确认发送给模型服务？'}</h2>
-    <div class="hint">接收方：<strong>${esc(scope ? target.href : target.origin)}</strong></div>
+    <div class="hint">接收方：<strong>${esc(domain)}</strong></div>
     <p>${esc(notices[purpose])}</p>
     <p class="muted">${settings.key ? '请求会附带 API Key 用于认证。' : ''}数据由该服务按其隐私政策处理，可能产生费用。请确认服务可信、内容不含敏感信息。<a class="accent" href="docs/privacy.html" target="_blank" rel="noopener noreferrer">隐私政策</a></p>
-    ${scope ? check('记住此授权，以后手动拉取此接口的模型列表时不再询问','rememberModels',false) : ''}
-    ${scope ? `<p class="muted">${settings.key ? '每次将附带当时填写的 API Key。' : ''}仅记住最近一次授权，不额外保存密钥。可在 AI 设置中恢复询问。</p>` : ''}
+    <p class="muted">同意后，后续对同一域名的所有请求（拉取模型、测试连接、手动/自动打标）均不再重复询问；可随时在设置中恢复询问。</p>
     </div><div class="modal-foot"><button class="btn secondary" autofocus>取消</button>
     <button class="btn primary" value="allow">${purpose === 'auto' ? '同意并开启' : '同意并发送'}</button></div></form>`;
   document.body.append(dialog);
@@ -39,7 +32,7 @@ async function confirmAI(settings, purpose, signal, count) {
       };
       dialog.showModal();
     });
-    if (approved && scope && dialog.querySelector('[name=rememberModels]').checked) await Store.modelListConsent(scope);
+    if (approved) await Store.grantAiConsent(domain);
     return approved && !signal.aborted;
   } finally {
     signal.removeEventListener('abort', cancel);
@@ -52,62 +45,76 @@ function folderContextOption(enabled, scope) {
     <p class="muted">${scope}额外发送直属文件夹名和本次打标范围内同目录的最多 3 个参考标题，帮助识别“用户中心”等模糊页面。不会发送完整路径或未参与打标的书签。</p></div>`;
 }
 
-function aiSettings() {
+function aiSettings(initialSection) {
+  const section = initialSection === 'quick' ? 'quick' : 'ai';
   const local = !config.remote;
   const automatic = config.autoTag || 'local';
-  const form = show('AI 设置', `
-    <div class="segments" id="settings-tabs">
-      <button type="button" class="active" aria-pressed="true" aria-controls="connection">${icon('settings',16)}连接与模式</button>
-      <button type="button" aria-pressed="false" aria-controls="prompt-options">${icon('sparkles',16)}打标提示词</button>
-      <button type="button" aria-pressed="false" aria-controls="automatic">${icon('tags',16)}自动打标</button>
-    </div>
-    <div id="connection" class="stack">
-    <div class="mode-options">
-      <label><input type="radio" name="engine" value="local" ${local ? 'checked' : ''}>本地规则 · 离线打标，无需密钥</label>
-      <label><input type="radio" name="engine" value="remote" ${local ? '' : 'checked'}>AI 模型 · Chat Completions 兼容接口</label>
-    </div>
-    <div class="stack" id="remote" ${local ? 'hidden' : ''}>
-      ${input('API 地址（含版本路径）','endpoint',config.endpoint,'placeholder="https://api.example.com/v1" autocomplete="off"')}
-      ${input('API Key','key','','type="password" placeholder="本地服务无密钥时可留空" autocomplete="off"')}
-      ${Store.native ? check('在本机记住密钥（加密保存，不同步）','rememberKey',config.key && !config.sessionKeyId) : ''}
-      ${config.keyUnavailable ? '<p class="hint">密钥已失效，AI 打标已暂停。请重新填写密钥并保存。</p>' : ''}
-      <div>
-        <label for="model-id">模型名称</label>
-        <div class="model-picker">
-          <div class="model-combo grow">
-            <input class="field" id="model-id" name="model" value="${esc(config.model)}" placeholder="搜索或手动输入模型 ID" autocomplete="off" aria-describedby="model-status" role="combobox" aria-autocomplete="list" aria-controls="model-list" aria-expanded="false">
-            <button type="button" class="icon-btn" id="toggle-models" aria-label="展开或收起全部模型" aria-controls="model-list" tabindex="-1" hidden>${icon('chevron-down',17)}</button>
-            <div id="model-list" role="listbox" aria-label="可用模型" hidden></div>
-          </div>
-          <button type="button" class="btn secondary" id="fetch-models">${icon('rotate-ccw',16)}拉取模型</button>
-        </div>
-        <p class="muted" id="model-status" role="status"></p>
-        <button type="button" class="accent" id="forget-models" hidden>恢复拉取模型时的授权询问</button>
+  const form = show('设置', `
+    <div class="settings-layout">
+      <div class="settings-menu" role="tablist" aria-label="设置分类">
+        <button type="button" class="${section === 'ai' ? 'active' : ''}" role="tab" aria-selected="${section === 'ai'}" aria-controls="settings-section-ai" data-section="ai">${icon('sparkles',16)}<span>AI 打标</span></button>
+        <button type="button" class="${section === 'quick' ? 'active' : ''}" role="tab" aria-selected="${section === 'quick'}" aria-controls="settings-section-quick" data-section="quick">${icon('keyboard',16)}<span>快捷搜索</span><span class="mode" id="settings-shortcut-badge" hidden></span></button>
       </div>
-      <p class="muted">支持完整接口地址，或自动追加 /chat/completions。${Store.native ? '默认仅在本次会话保留密钥，重启浏览器或重新加载扩展后需要重新输入。' : '密钥仅保存在当前演示会话。'}切换本地规则并保存可移除密钥。</p>
-      <div class="inline">${action('test','测试连接','link-2')}<span id="test-status" class="muted"></span></div>
-    </div>
-    <p class="hint" id="privacy"></p>
-    <a class="muted accent" href="docs/privacy.html" target="_blank" rel="noopener noreferrer">隐私政策 · Privacy Policy ↗</a>
-    </div>
-    <div id="prompt-options" class="stack" hidden>
-      <p class="hint">AI 会同时提取品牌、功能等具体标签和用途、别称、缩写等检索词，合并去重后保存为标签。</p>
-      ${folderContextOption(config.useFolderContext, '开启后，手动和后台 AI 打标会')}
-      <div class="inline"><label for="prompt" class="grow">默认打标提示词</label><button type="button" class="tool accent" id="reset-prompt">${icon('rotate-ccw',15)}恢复默认</button></div>
-      <textarea class="field prompt-text" id="prompt" name="prompt" rows="10" maxlength="4000" placeholder="留空使用默认提示词">${esc(AI.effectivePrompt(config.prompt))}</textarea>
-      <p class="muted">可指定关注的领域、标签粒度、语言和命名习惯。输出格式由插件处理，无需编写 JSON。请勿在提示词里填写密钥或隐私信息。</p>
-      ${check('允许 AI 建议新分类','allowNewCategories',config.allowNewCategories !== false)}
-      <p class="hint">标签始终可以自由生成。关闭此选项只限制分类。手动打标需预览确认，后台 AI 打标会直接创建允许的新分类。提示词只在 AI 模型模式生效。</p>
-    </div>
-    <div id="automatic" class="stack" hidden>
-      <label>新增书签时<select class="field" name="autoTag" ${Store.native ? '' : 'disabled'}>
-        ${option('local','本地规则 · 离线自动打标（默认）',automatic)}
-        ${option('remote','AI 模型 · 使用已配置的模型和提示词',automatic)}
-        ${option('off','关闭 · 仅手动打标',automatic)}
-      </select></label>
-      <p class="hint" id="auto-info" aria-live="polite"></p>
-      <p class="muted">仅处理在浏览器或 OpenTag 中新增的无标签网页书签。后台直接写入标签、补全分类，不弹预览，不移动书签。使用 AI 时还会为空白备注生成简介。无需保持管理页打开。</p>
-      <p class="muted" id="auto-status"></p>
+      <div class="settings-content">
+        <div id="settings-section-ai" class="stack" ${section === 'ai' ? '' : 'hidden'}>
+          <div class="segments" id="settings-tabs">
+            <button type="button" class="active" aria-pressed="true" aria-controls="connection">${icon('settings',16)}连接与模式</button>
+            <button type="button" aria-pressed="false" aria-controls="prompt-options">${icon('sparkles',16)}打标提示词</button>
+            <button type="button" aria-pressed="false" aria-controls="automatic">${icon('tags',16)}自动打标</button>
+          </div>
+          <div id="connection" class="stack">
+          <div class="mode-options">
+            <label><input type="radio" name="engine" value="local" ${local ? 'checked' : ''}>本地规则 · 离线打标，无需密钥</label>
+            <label><input type="radio" name="engine" value="remote" ${local ? '' : 'checked'}>AI 模型 · Chat Completions 兼容接口</label>
+          </div>
+          <div class="stack" id="remote" ${local ? 'hidden' : ''}>
+            ${input('API 地址（含版本路径）','endpoint',config.endpoint,'placeholder="https://api.example.com/v1" autocomplete="off"')}
+            ${input('API Key','key','','type="password" placeholder="本地服务无密钥时可留空" autocomplete="off"')}
+            ${Store.native ? check('在本机记住密钥（加密保存，不同步）','rememberKey',config.key && !config.sessionKeyId) : ''}
+            ${config.keyUnavailable ? '<p class="hint">密钥已失效，AI 打标已暂停。请重新填写密钥并保存。</p>' : ''}
+            <div>
+              <label for="model-id">模型名称</label>
+              <div class="model-picker">
+                <div class="model-combo grow">
+                  <input class="field" id="model-id" name="model" value="${esc(config.model)}" placeholder="搜索或手动输入模型 ID" autocomplete="off" aria-describedby="model-status" role="combobox" aria-autocomplete="list" aria-controls="model-list" aria-expanded="false">
+                  <button type="button" class="icon-btn" id="toggle-models" aria-label="展开或收起全部模型" aria-controls="model-list" tabindex="-1" hidden>${icon('chevron-down',17)}</button>
+                  <div id="model-list" role="listbox" aria-label="可用模型" hidden></div>
+                </div>
+                <button type="button" class="btn secondary" id="fetch-models">${icon('rotate-ccw',16)}拉取模型</button>
+              </div>
+              <p class="muted" id="model-status" role="status"></p>
+              <button type="button" class="accent" id="forget-models" hidden>恢复域名授权询问</button>
+            </div>
+            <p class="muted">支持完整接口地址，或自动追加 /chat/completions。${Store.native ? '默认仅在本次会话保留密钥，重启浏览器或重新加载扩展后需要重新输入。' : '密钥仅保存在当前演示会话。'}切换本地规则并保存可移除密钥。</p>
+            <div class="inline">${action('test','测试连接','link-2')}<span id="test-status" class="muted"></span></div>
+          </div>
+          <p class="hint" id="privacy"></p>
+          <a class="muted accent" href="docs/privacy.html" target="_blank" rel="noopener noreferrer">隐私政策 · Privacy Policy ↗</a>
+          </div>
+          <div id="prompt-options" class="stack" hidden>
+            <p class="hint">AI 会同时提取品牌、功能等具体标签和用途、别称、缩写等检索词，合并去重后保存为标签。</p>
+            ${folderContextOption(config.useFolderContext, '开启后，手动和后台 AI 打标会')}
+            <div class="inline"><label for="prompt" class="grow">默认打标提示词</label><button type="button" class="tool accent" id="reset-prompt">${icon('rotate-ccw',15)}恢复默认</button></div>
+            <textarea class="field prompt-text" id="prompt" name="prompt" rows="10" maxlength="4000" placeholder="留空使用默认提示词">${esc(AI.effectivePrompt(config.prompt))}</textarea>
+            <p class="muted">可指定关注的领域、标签粒度、语言和命名习惯。输出格式由插件处理，无需编写 JSON。请勿在提示词里填写密钥或隐私信息。</p>
+            ${check('允许 AI 建议新分类','allowNewCategories',config.allowNewCategories !== false)}
+            <p class="hint">标签始终可以自由生成。关闭此选项只限制分类。手动打标需预览确认，后台 AI 打标会直接创建允许的新分类。提示词只在 AI 模型模式生效。</p>
+          </div>
+          <div id="automatic" class="stack" hidden>
+            <label>新增书签时<select class="field" name="autoTag" ${Store.native ? '' : 'disabled'}>
+              ${option('local','本地规则 · 离线自动打标（默认）',automatic)}
+              ${option('remote','AI 模型 · 使用已配置的模型和提示词',automatic)}
+              ${option('off','关闭 · 仅手动打标',automatic)}
+            </select></label>
+            <p class="hint" id="auto-info" aria-live="polite"></p>
+            <p class="muted">仅处理在浏览器或 OpenTag 中新增的无标签网页书签。后台直接写入标签、补全分类，不弹预览，不移动书签。使用 AI 时还会为空白备注生成简介。无需保持管理页打开。</p>
+            <p class="muted" id="auto-status"></p>
+          </div>
+        </div>
+        <div id="settings-section-quick" class="stack" ${section === 'quick' ? '' : 'hidden'}>
+          ${ShortcutSettings.html()}
+        </div>
+      </div>
     </div>`, {
     label: '保存设置', wide:true,
     async submit(values, fields, signal) {
@@ -126,6 +133,7 @@ function aiSettings() {
       notify('AI 设置已保存');
     }
   });
+  modal.classList.add('settings-dialog');
   form.elements.key.value = config.key || '';
   function update() {
     const remote = form.elements.engine.value === 'remote';
@@ -143,7 +151,20 @@ function aiSettings() {
     $('#privacy').textContent = remote ? `测试会发送提示词和示例数据。打标时发送提示词、标题、域名和分类名称。${context ? '已允许发送直属目录名和同目录参考标题。' : '默认不发送目录信息。'}不发送完整网址、备注或页面内容。` : '按标题、域名和文件夹提取关键词，不调用 AI，也不发送任何书签信息。';
     $('#test-status').textContent = '';
   }
-  form.oninput = update;
+  form.oninput = event => {
+    if (event.target.closest('#settings-section-quick')) return;
+    update();
+  };
+  const sections = $$('.settings-menu button');
+  for (const item of sections) item.onclick = () => {
+    for (const choice of sections) {
+      const active = choice === item;
+      choice.classList.toggle('active', active);
+      choice.setAttribute('aria-selected', String(active));
+      document.getElementById(choice.getAttribute('aria-controls')).hidden = !active;
+    }
+    $('.modal-body').scrollTop = 0;
+  };
   const tabs = $$('#settings-tabs button');
   for (const tab of tabs) tab.onclick = async () => {
     for (const choice of tabs) {
@@ -173,6 +194,7 @@ function aiSettings() {
     if (Store.native) form.elements.rememberKey.checked = false;
   });
   bindModelPicker(form, controller.signal, update);
+  ShortcutSettings.mount(controller.signal);
   update();
 }
 
@@ -297,15 +319,15 @@ function bindModelPicker(form, dialogSignal, update) {
   }
 
   async function refreshConsent() {
-    try { forget.hidden = !await Store.modelListConsent(); }
+    try { forget.hidden = !(await Store.aiConsents()).length; }
     catch (error) { if (!dialogSignal.aborted) report(error); }
   }
 
   forget.onclick = async () => {
     try {
-      await Store.modelListConsent(null);
+      await Store.clearAiConsents();
       forget.hidden = true;
-      notify('下次拉取模型时将重新询问');
+      notify('已清除域名授权记录，下次请求时将重新询问');
     } catch (error) { report(error); }
   };
   refreshConsent();
@@ -333,6 +355,8 @@ async function testConnection(value, button) {
   setBusy(button,true);
   try {
     if (!await confirmAI(settings,'test',signal)) { status.textContent = ''; return; }
+    const forget = $('#forget-models');
+    if (forget) forget.hidden = false;
     await AI.suggest(settings,[{ title:'示例网站',host:'example.com' }],['示例分类'],signal);
     status.textContent = '连接成功，模型返回格式正确';
   } catch (error) {

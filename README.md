@@ -2,11 +2,17 @@
 
 给 Chrome 和 Edge 用的书签管理扩展。新书签自动打标签，老书签用拼音就能找。默认在本地运行，不需要账号或 API Key。
 
-[官网](https://xunzi229.github.io/opentag/) · [反馈建议](https://github.com/Xunzi229/opentag/issues) · [隐私政策](https://xunzi229.github.io/opentag/privacy.html)
+[Chrome 应用商店](https://chromewebstore.google.com/detail/opentag-%C2%B7-%E6%99%BA%E8%83%BD%E4%B9%A6%E7%AD%BE%E7%AE%A1%E7%90%86/allkfenpcjmeadinjacbbhcgikhkjdfp?hl=zh-CN) · [官网](https://xunzi229.github.io/opentag/) · [反馈建议](https://github.com/Xunzi229/opentag/issues) · [隐私政策](https://xunzi229.github.io/opentag/privacy.html)
 
 ![OpenTag 书签管理界面](docs/images/01-library.png)
 
 ## 安装
+
+**方式一：Chrome 应用商店（推荐）**
+
+前往 [Chrome 应用商店安装 OpenTag](https://chromewebstore.google.com/detail/opentag-%C2%B7-%E6%99%BA%E8%83%BD%E4%B9%A6%E7%AD%BE%E7%AE%A1%E7%90%86/allkfenpcjmeadinjacbbhcgikhkjdfp?hl=zh-CN)（Edge 浏览器也可直接安装）。
+
+**方式二：手动加载源码**
 
 1. [下载源码](https://github.com/Xunzi229/opentag/archive/refs/heads/main.zip)并解压。
 2. 打开 `chrome://extensions/` 或 `edge://extensions/`，开启「开发者模式」。

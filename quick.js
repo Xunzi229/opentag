@@ -1,6 +1,7 @@
 const QuickSearch = (() => {
   const standalone = document.body.classList.contains('quick-window');
   const embedded = standalone && window !== window.top;
+  if (embedded) document.documentElement.classList.add('quick-embedded');
   const source = embedded ? null : new URLSearchParams(location.search).get('source');
   let overlayPort;
   const panel = document.createElement(standalone ? 'section' : 'dialog');
@@ -64,6 +65,15 @@ const QuickSearch = (() => {
     select(0,false);
   }
 
+  function applyOpacity(value) {
+    if (standalone) return;
+    const pct = Math.min(100, Math.max(40, Math.round(Number(value) || Store.defaultQuickOpacity)));
+    const blur = pct < 100 ? Math.round(12 + (100 - pct) * 0.16) : 0;
+    panel.style.setProperty('--quick-bg-alpha', String(pct / 100));
+    panel.style.setProperty('--quick-bg-blur', `${blur}px`);
+    panel.style.setProperty('--quick-bg-border', pct < 100 ? '0.55' : '0');
+  }
+
   async function show() {
     if (!standalone && panel.open) return;
     const current = ++request;
@@ -73,7 +83,10 @@ const QuickSearch = (() => {
     input.value = '';
     list.replaceChildren();
     status.textContent = '正在读取书签…';
-    if (!standalone) panel.showModal();
+    if (!standalone) {
+      Store.quickOpacity().then(applyOpacity);
+      panel.showModal();
+    }
     input.focus({preventScroll:true});
     try {
       const data = await Store.load();
@@ -150,6 +163,7 @@ const QuickSearch = (() => {
     });
     show();
   } else {
+    Store.quickOpacity().then(applyOpacity);
     if (Store.native) chrome.tabs.getCurrent().then(tab => {
       chrome.runtime.onMessage.addListener((message, sender, respond) => {
         if (message?.type !== 'show-quick' || message.tabId !== tab?.id || sender.id !== chrome.runtime.id) return;
@@ -160,5 +174,5 @@ const QuickSearch = (() => {
     document.querySelector('#quick-trigger').onclick = show;
     panel.onclick = event => { if (event.target === panel) dismiss(); };
   }
-  return { show };
+  return { show, applyOpacity };
 })();

@@ -8,6 +8,7 @@ const selected = new Set();
 const state = { page: 'all', query: '', filters: [], folderRules: new Map(), includeChildren: true, sort: 'newest', layout: localStorage.getItem('layout') || 'grid', limit: 90 };
 const sorts = { newest: '最近添加', oldest: '最早添加', title: '标题排序', site: '网站域名', browser: '浏览器原顺序' };
 const views = [ ['all','全部书签','bookmark'], ['star','星标书签','star'], ['recent','最近添加','clock-3'], ['pending','待打标','tags'], ['duplicates','重复书签','copy'], ['domains','域名分组','globe'] ];
+const hideWhenEmpty = new Set(['star', 'recent', 'pending', 'duplicates']);
 const domainLimits = new Map();
 const domainBatch = 24;
 let domainCount, domainGroups, domainsByName = false, domainSort = 'newest';
@@ -40,7 +41,7 @@ function buildGroups() {
     other: items.filter(item => !item.category)
   };
   for (const category of library.categories) groups['cat:' + category] = items.filter(item => item.category === category);
-  if (!groups[state.page]) state.page = 'all';
+  if (!groups[state.page] || (hideWhenEmpty.has(state.page) && !groups[state.page].length)) state.page = 'all';
 }
 
 function renderNav() {
@@ -48,7 +49,8 @@ function renderNav() {
     return `<button class="nav-item" data-action="page" data-value="${esc(key)}">
       <span class="${color}">${icon(symbol,19)}</span><span class="truncate">${esc(title)}</span><span class="count">${key === 'domains' ? domainCount : groups[key].length}</span></button>`;
   }
-  $('#nav').innerHTML = views.map(view => navRow(...view)).join('') + `
+  const visibleViews = views.filter(([key]) => !hideWhenEmpty.has(key) || groups[key].length > 0);
+  $('#nav').innerHTML = visibleViews.map(view => navRow(...view)).join('') + `
     <div class="section-title">我的分类${small('category','新建分类','plus')}</div>` +
     library.categories.map((name, index) => navRow('cat:' + name, name, 'folder', 'folder color' + index % 6)).join('') +
     navRow('other','未分类','folder','folder gray');

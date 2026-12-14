@@ -216,16 +216,45 @@ const Store = (() => {
     });
   }
 
-  async function modelListConsent(value) {
-    const name = 'modelListConsent';
-    if (native) {
-      if (value === null) return chrome.storage.local.remove(name);
-      if (value !== undefined) return chrome.storage.local.set({[name]:value});
-      return (await chrome.storage.local.get(name))[name];
+  const aiConsentsKey = 'aiConsentedDomains';
+  async function aiConsents() {
+    const raw = native ? (await chrome.storage.local.get(aiConsentsKey))[aiConsentsKey] : JSON.parse(localStorage.getItem(aiConsentsKey) || '[]');
+    return Array.isArray(raw) ? raw : [];
+  }
+
+  async function grantAiConsent(domain) {
+    const list = await aiConsents();
+    if (list.includes(domain)) return list;
+    const next = [...list, domain];
+    if (native) await chrome.storage.local.set({ [aiConsentsKey]: next });
+    else localStorage.setItem(aiConsentsKey, JSON.stringify(next));
+    return next;
+  }
+
+  async function clearAiConsents() {
+    if (native) await chrome.storage.local.remove([aiConsentsKey, 'modelListConsent']);
+    else {
+      localStorage.removeItem(aiConsentsKey);
+      sessionStorage.removeItem('modelListConsent');
     }
-    if (value === null) return sessionStorage.removeItem(name);
-    if (value !== undefined) return sessionStorage.setItem(name,value);
-    return sessionStorage.getItem(name);
+  }
+
+  const quickOpacityKey = 'quickBgOpacity';
+  const defaultQuickOpacity = 85;
+  function clampQuickOpacity(value) {
+    const parsed = Math.round(Number(value));
+    return Number.isFinite(parsed) ? Math.min(100, Math.max(40, parsed)) : defaultQuickOpacity;
+  }
+
+  async function quickOpacity(value) {
+    if (value !== undefined) {
+      const clamped = clampQuickOpacity(value);
+      if (native) await chrome.storage.local.set({ [quickOpacityKey]: clamped });
+      else localStorage.setItem(quickOpacityKey, String(clamped));
+      return clamped;
+    }
+    const saved = native ? (await chrome.storage.local.get(quickOpacityKey))[quickOpacityKey] : localStorage.getItem(quickOpacityKey);
+    return saved == null ? defaultQuickOpacity : clampQuickOpacity(saved);
   }
 
   function watch(refresh) {
@@ -236,5 +265,5 @@ const Store = (() => {
     } else window.addEventListener('storage', refresh);
   }
 
-  return { native, load, snapshot, change, patch, recordOpen, edit, remove, restore, settings, modelListConsent, watch };
+  return { native, load, snapshot, change, patch, recordOpen, edit, remove, restore, settings, aiConsents, grantAiConsent, clearAiConsents, quickOpacity, defaultQuickOpacity, watch };
 })();

@@ -16,12 +16,13 @@ async function showInTab(tab) {
   if (tab.url?.startsWith(chrome.runtime.getURL('index.html'))) {
     return chrome.runtime.sendMessage({type:'show-quick', tabId:tab.id});
   }
-  if (tab.url && !/^https?:/.test(tab.url)) return false;
+  if (!/^https?:\/\//i.test(tab.url || '')) return false;
+  const opacity = await Store.quickOpacity().catch(() => Store.defaultQuickOpacity);
   pendingOverlay = {tabId:tab.id, token:crypto.randomUUID()};
   try {
     const [injection] = await chrome.scripting.executeScript({
       target: {tabId:tab.id}, func: mountQuickOverlay,
-      args: [chrome.runtime.getURL('quick.html'), pendingOverlay.token]
+      args: [chrome.runtime.getURL('quick.html'), pendingOverlay.token, opacity]
     });
     return injection?.result;
   } finally {
@@ -33,18 +34,7 @@ async function openQuickSearch(tab) {
   if (opening || !tab?.active || tab.url?.startsWith(chrome.runtime.getURL('quick.html'))) return;
   opening = true;
   try {
-    if (await showInTab(tab).catch(() => false)) return;
-    const current = await chrome.tabs.get(tab.id).catch(() => null);
-    if (!current?.active) return;
-    const windowId = current.windowId;
-    const parent = await chrome.windows.get(windowId);
-    const width = Math.min(820, parent.width);
-    const height = Math.min(570, parent.height);
-    await chrome.windows.create({
-      url: chrome.runtime.getURL(`quick.html?source=${windowId}`), type: 'popup', focused: true,
-      width, height, left: parent.left + Math.round((parent.width - width) / 2),
-      top: parent.top + Math.round((parent.height - height) / 2)
-    });
+    await showInTab(tab).catch(() => false);
   } finally {
     opening = false;
   }

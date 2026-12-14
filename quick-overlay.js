@@ -1,5 +1,8 @@
-function mountQuickOverlay(url, token) {
+function mountQuickOverlay(url, token, opacity = 85) {
   if (globalThis.openTagOverlay?.isConnected) return true;
+  const pct = Math.min(100, Math.max(40, Math.round(Number(opacity) || 85)));
+  const alpha = pct / 100;
+  const blur = pct < 100 ? Math.round(12 + (100 - pct) * 0.16) : 0;
   return new Promise(resolve => {
     const host = document.createElement('div');
     const root = host.attachShadow({mode:'closed'});
@@ -7,12 +10,14 @@ function mountQuickOverlay(url, token) {
     const frame = document.createElement('iframe');
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(`
-      :host { all: initial !important; position: fixed !important; }
+      :host { all: initial !important; position: fixed !important; color-scheme: light; }
       dialog { position: fixed; inset: 0; margin: auto; width: min(820px, 94vw); height: min(550px, 90dvh);
-        max-width: none; max-height: none; padding: 0; border: 0; border-radius: 18px; overflow: hidden; background: white;
-        box-shadow: 0 18px 70px #0c173a42; }
+        max-width: none; max-height: none; padding: 0; border: 0; border-radius: 18px; overflow: hidden;
+        color-scheme: light; background: rgba(255, 255, 255, ${alpha});
+        ${blur ? `backdrop-filter: blur(${blur}px) saturate(160%); -webkit-backdrop-filter: blur(${blur}px) saturate(160%);` : ''}
+        box-shadow: 0 18px 70px #0c173a42${pct < 100 ? ', inset 0 0 0 1px rgba(255, 255, 255, 0.55)' : ''}; }
       dialog::backdrop { background: #101b443d; }
-      iframe { display: block; width: 100%; height: 100%; border: 0; }
+      iframe { display: block; width: 100%; height: 100%; border: 0; color-scheme: light; background: transparent; }
     `);
     root.adoptedStyleSheets = [sheet];
     dialog.setAttribute('aria-label','快捷搜索书签');
