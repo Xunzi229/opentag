@@ -1,11 +1,11 @@
-# OpenTag 0.0.3 · 发布核对
+# OpenTag 0.0.4 · 发布核对
 
 ## 一键本地检查
 
 在源码根目录以 PowerShell 7 和 Node.js 18+ 运行 `pwsh -File store/package.ps1`。不需要安装 npm 依赖。脚本校验 Manifest、本地化字段、图标、宣传图尺寸和色彩类型、JS 语法、常见动态代码及密钥特征，按白名单打包并逐项比对 SHA-256。同版本重复执行会更新对应的两个 ZIP。
 
-- **只上传 `OpenTag-v0.0.3.zip`**：根目录为 Manifest V3，包含扩展运行文件、本地化、许可证及离线隐私政策，不包含商店宣传图、测试服务、开发工具、仓库元数据或历史安装包。
-- `OpenTag-store-v0.0.3.zip` 只用于解压取材，不是插件。包括 `LISTING.zh-CN.md`、`LISTING.en.md`、`REVIEW.md`、官网、图片、图标和本机审核演示服务。
+- **只上传 `OpenTag-v0.0.4.zip`**：根目录为 Manifest V3，包含扩展运行文件、本地化、许可证及离线隐私政策，不包含商店宣传图、测试服务、开发工具、仓库元数据或历史安装包。
+- `OpenTag-store-v0.0.4.zip` 只用于解压取材，不是插件。包括 `LISTING.zh-CN.md`、`LISTING.en.md`、`REVIEW.md`、官网、图片、图标和本机审核演示服务。
 
 ## GitHub Pages
 
