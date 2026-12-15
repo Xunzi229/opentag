@@ -1,6 +1,7 @@
 (() => {
   const queueKey = 'opentag-auto-queue';
-  let importing = false;
+  const checkpointKey = 'opentag-auto-checkpoint';
+  let importing;
   let running = false;
   let timer;
 
@@ -17,26 +18,57 @@
     return Math.min(jobs[0].added + 5000, jobs.at(-1).added + 3000) - Date.now();
   }
 
-  function queue(job) {
+  async function saveQueue(jobs, checkpoint) {
+    clearTimeout(timer);
+    const updates = checkpoint ? { [checkpointKey]: checkpoint } : {};
+    if (jobs.length) {
+      if (!await chrome.alarms.get(queueKey)) {
+        await chrome.alarms.create(queueKey, { periodInMinutes: 1 });
+      }
+      await chrome.storage.local.set({ ...updates, [queueKey]: jobs });
+      timer = setTimeout(run, Math.max(0, delay(jobs)));
+    } else {
+      if (checkpoint) await chrome.storage.local.set(updates);
+      await chrome.storage.local.remove(queueKey);
+      await chrome.alarms.clear(queueKey);
+    }
+  }
+
+  function collect(node, createdIds) {
+    return navigator.locks.request(queueKey, async () => {
+      const scan = !node;
+      const previous = (await chrome.storage.local.get(checkpointKey))[checkpointKey];
+      const settings = await Store.settings();
+      const mode = engine(settings);
+      const sameMode = previous?.mode === mode;
+      const since = settings?.autoApprovedAt || (sameMode ? previous.since : Date.now());
+      const canRecover = previous && (sameMode || settings?.autoApprovedAt);
+      const seen = scan ? {} : previous?.seen || {};
+      const jobs = (await chrome.storage.local.get(queueKey))[queueKey] || [];
+      const queued = new Map(jobs.map(job => [job.id, job.dateAdded]));
+      const items = scan ? (await Store.snapshot()).items : [node];
+      const added = Date.now();
+      for (const item of items) {
+        const {id, dateAdded} = item;
+        const known = previous?.seen[id] === dateAdded;
+        seen[id] = dateAdded;
+        if (!mode || known || queued.get(id) === dateAdded) continue;
+        if (scan && !canRecover && !createdIds?.has(id)) continue;
+        if (scan && !eligible(item)) continue;
+        if (mode !== 'local' && (scan || dateAdded) && dateAdded < since) continue;
+        jobs.push({ id, dateAdded, added, engine: mode });
+      }
+      const checkpoint = scan || previous ? { mode, since, seen } : null;
+      await saveQueue(jobs, checkpoint);
+    });
+  }
+
+  function takeBatch() {
     return navigator.locks.request(queueKey, async () => {
       const jobs = (await chrome.storage.local.get(queueKey))[queueKey] || [];
-      if (job) jobs.push(job);
-      let batch = [];
-      if (!job && jobs.length && delay(jobs) <= 0) {
-        const limit = jobs.some(entry => entry.engine !== 'local') ? 8 : 100;
-        batch = jobs.splice(0, limit);
-      }
-      clearTimeout(timer);
-      if (jobs.length) {
-        if ((!job || jobs.length === 1) && !await chrome.alarms.get(queueKey)) {
-          await chrome.alarms.create(queueKey, { periodInMinutes: 1 });
-        }
-        await chrome.storage.local.set({ [queueKey]: jobs });
-        timer = setTimeout(run, Math.max(0, delay(jobs)));
-      } else {
-        await chrome.storage.local.remove(queueKey);
-        await chrome.alarms.clear(queueKey);
-      }
+      const limit = jobs.some(entry => entry.engine !== 'local') ? 8 : 100;
+      const batch = jobs.length && delay(jobs) <= 0 ? jobs.splice(0, limit) : [];
+      await saveQueue(jobs);
       return batch;
     });
   }
@@ -96,8 +128,8 @@
     if (running) return;
     running = true;
     try {
-      while (true) {
-        const batch = await queue();
+      while (!importing) {
+        const batch = await takeBatch();
         if (!batch.length) return;
         let message;
         try {
@@ -113,14 +145,21 @@
     }
   }
 
-  chrome.bookmarks.onImportBegan.addListener(() => { importing = true; });
-  chrome.bookmarks.onImportEnded.addListener(() => { importing = false; });
-  chrome.bookmarks.onCreated.addListener(async (id, node) => {
-    if (importing || node.unmodifiable || !Core.safeUrl(node.url)) return;
-    const mode = engine(await Store.settings());
-    if (mode) await queue({ id, dateAdded: node.dateAdded || 0, added: Date.now(), engine: mode });
+  chrome.bookmarks.onImportBegan.addListener(() => { importing = new Set(); });
+  chrome.bookmarks.onImportEnded.addListener(() => {
+    const created = importing;
+    importing = null;
+    return collect(null, created);
+  });
+  chrome.bookmarks.onCreated.addListener((id, node) => {
+    if (node.unmodifiable || !Core.safeUrl(node.url)) return;
+    if (importing) importing.add(id);
+    else return collect({ id, dateAdded: node.dateAdded || 0 });
   });
   chrome.alarms.onAlarm.addListener(alarm => { if (alarm.name === queueKey) run(); });
-  chrome.runtime.onStartup.addListener(run);
-  chrome.runtime.onInstalled.addListener(run);
+  function reconcile() {
+    if (!importing) return collect();
+  }
+  chrome.runtime.onStartup.addListener(reconcile);
+  chrome.runtime.onInstalled.addListener(reconcile);
 })();

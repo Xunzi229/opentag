@@ -140,6 +140,7 @@ function aiSettings(initialSection) {
       if (settings.autoTag === 'remote') {
         if (!await confirmAI(settings,'auto',signal)) return;
         settings.autoApproved = crypto.randomUUID();
+        settings.autoApprovedAt = Date.now();
       } else if (settings.remote) AI.endpoint(settings);
       if (signal.aborted) return;
       await Store.settings(settings);

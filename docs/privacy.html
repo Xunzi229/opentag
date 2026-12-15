@@ -17,11 +17,11 @@
   <main class="wrap">
     <article id="zh" lang="zh-CN">
       <h1>隐私政策</h1>
-      <p>OpenTag · 智能书签管理　|　更新日期：2026 年 12 月 13 日</p>
+      <p>OpenTag · 智能书签管理　|　更新日期：2026 年 12 月 15 日</p>
       <p class="summary">默认使用本地规则。无需注册 OpenTag 账号。扩展没有开发者运营的书签服务器，不含广告或统计 SDK。只有你选择使用模型服务并授权后，才会向该服务发起 AI 请求。</p>
       <h2>1. 在浏览器中处理的数据</h2>
       <p>为展示、检索、查重及整理书签，扩展读取书签的标题、完整网址、文件夹、添加时间、可用的最近使用时间及站点图标。新增、编辑、移动或删除会修改浏览器书签，浏览器可按你的同步设置同步这些变化。</p>
-      <p>标签、分类、星标、备注、回收站副本、通过 OpenTag 打开书签的次数和时间、打标队列及最近任务状态、界面偏好和模型设置保留在当前浏览器配置中。搜索词用于本地匹配，不发送给模型。扩展不读取浏览器历史记录库。</p>
+      <p>标签、分类、星标、备注、回收站副本、通过 OpenTag 打开书签的次数和时间、打标队列及最近任务状态、界面偏好和模型设置保留在当前浏览器配置中。为识别同步或启动时新增的书签，本机还会记录书签 ID 和添加时间，核对时移除已删除的条目。搜索词用于本地匹配，不发送给模型。扩展不读取浏览器历史记录库。</p>
       <p>使用快捷键时，扩展仅在当前网页挂载隔离的快捷搜索框，不提取网页正文、表单或网页输入。受限页面改用独立窗口。可选的标签页权限用于在当前窗口按标题和网址查找网页、添加书签和确认关闭所选页面；这些列表不发送给模型。保存为书签后适用书签打标规则。</p>
       <h2>2. 何时向谁发送数据</h2>
       <p>AI 请求由浏览器直连你指定的服务，不经过 OpenTag 服务器。远程地址必须使用 HTTPS；只有本机 localhost 和 127.0.0.1 支持 HTTP。请求可附带所填 API Key 作为认证凭据。服务可能接收 IP 地址等连接信息，按其政策留存数据或收费。请先检查服务商的数据用途与保留期限。</p>
@@ -29,7 +29,7 @@
         <li><strong>拉取模型：</strong>仅在手动点击时请求列表，不发送提示词或书签。默认逐次确认。可勾选「记住此授权」，仅在本机保留最近授权的列表地址与是否附带密钥的组合摘要，不额外保存密钥。对相同地址且密钥使用方式不变的后续拉取不再询问；如使用密钥，每次附带当前填写的密钥。可在 AI 设置中点击「恢复拉取模型时的授权询问」。此授权不适用于其他操作。</li>
         <li><strong>测试连接：</strong>确认后发送模型名称、提示词和固定示例，不发送真实书签。</li>
         <li><strong>手动打标：</strong>逐次确认后发送模型名称、提示词、本次补充要求、批内序号、标题（最多 180 个字符）、域名及参考分类名称（可能包括前批建议）。预览后再决定是否写入。</li>
-        <li><strong>后台 AI：</strong>单独开启并确认后，自动发送新增无标签书签的上述打标数据，包括可能同步进来的书签，不再逐条确认，结果直接写入。关闭或改回本地模式可停止后续自动发送。</li>
+        <li><strong>后台 AI：</strong>单独开启后，自动发送新增无标签书签的上述打标数据，不再逐条确认，结果直接写入。浏览器启动、同步或批量导入后也会核对新增项，只将有添加时间且不早于本次授权的新增项交给模型。关闭或改回本地模式可停止后续自动发送。</li>
         <li><strong>可选目录参考：</strong>另发直属文件夹名和本次范围内最多三个同目录参考标题，每项最多 80 个字符。</li>
       </ul>
       <p>不单独发送完整网址、备注、打开记录、搜索记录或网页正文。标题、目录名、分类和你输入的提示词本身可能包含敏感信息，请在授权前检查。不要在提示词中填写密钥。</p>
@@ -45,11 +45,11 @@
     </article>
     <article id="en" lang="en">
       <h1>Privacy Policy</h1>
-      <p>OpenTag – Bookmark Manager · Updated December 13, 2026</p>
+      <p>OpenTag – Bookmark Manager · Updated December 15, 2026</p>
       <p class="summary">Local rules are the default. No OpenTag account is needed. The extension has no developer-operated bookmark server, advertising or analytics SDK. AI requests require your choice of provider and approval.</p>
       <h2>1. Data processed in the browser</h2>
       <p>To display, find, deduplicate and organize bookmarks, OpenTag reads titles, full URLs, folders, dates added, last-use times when available and site icons. Creating, editing, moving or deleting a bookmark changes the browser’s bookmarks and may sync through your browser’s own settings.</p>
-      <p>Tags, categories, stars, notes, trash copies, counts and times of opens through OpenTag, the tagging queue and latest job status, preferences and model settings stay in this browser profile. Search queries are matched locally, not sent to the model. OpenTag does not read the browser history database.</p>
+      <p>Tags, categories, stars, notes, trash copies, counts and times of opens through OpenTag, the tagging queue and latest job status, preferences and model settings stay in this browser profile. A local index of bookmark IDs and creation times identifies new bookmarks after sync or startup. Checks remove deleted entries from the index. Search queries are matched locally, not sent to the model. OpenTag does not read the browser history database.</p>
       <p>The shortcut mounts an isolated search panel in the current tab or opens a separate window on restricted pages. It does not extract page text, forms or typing on the host page. Optional tab access lets you search titles and URLs in the current window, bookmark a page and confirm closing selected tabs. Tab lists are not sent to a model. Newly bookmarked pages follow your tagging settings.</p>
       <h2>2. Transfers and recipients</h2>
       <p>Requests go directly to your chosen service, not through an OpenTag server. Remote endpoints require HTTPS. HTTP is allowed only for localhost and 127.0.0.1. If supplied, the API key authenticates requests. The provider may receive connection details such as your IP address, retain data under its own policy and charge fees. Check its purposes and retention terms first.</p>
@@ -57,7 +57,7 @@
         <li><strong>Model list:</strong> only requested on click, without prompts or bookmarks. Each request requires confirmation by default. You can opt to remember the last approval locally as a hash of the list URL and whether a key is used, without storing another copy of the key. Subsequent clicks skip confirmation only for that URL and the same key-use mode, sending the current key when applicable. Reset this approval in AI settings. Other actions are not covered.</li>
         <li><strong>Connection test:</strong> after confirmation, the model name, prompt and fixed examples, not real bookmarks.</li>
         <li><strong>Manual tagging:</strong> after confirmation for each task, the model name, prompts, extra instructions, batch indices, titles (up to 180 characters), domains and category names, possibly including earlier suggestions. Review results before applying.</li>
-        <li><strong>Background AI:</strong> after separate opt-in, new untagged bookmarks, potentially including synced ones, are processed using the same tagging fields without individual prompts. Results are applied automatically. Switch to local rules or turn it off to stop future transfers.</li>
+        <li><strong>Background AI:</strong> after separate opt-in, new untagged bookmarks are processed using the same tagging fields without individual prompts. Checks at startup and after sync or bulk import only send new items with a recorded creation time at or after authorization. Results are applied automatically. Switch to local rules or turn it off to stop future transfers.</li>
         <li><strong>Optional folder context:</strong> the immediate folder name and up to three sibling titles from the task, each limited to 80 characters.</li>
       </ul>
       <p>Full URLs, notes, usage and search history and page contents are not sent as separate fields. Titles, categories, folder names and prompts may themselves contain sensitive information. Review them before consenting. Never put keys in prompts.</p>
