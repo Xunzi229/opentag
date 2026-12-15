@@ -1,3 +1,5 @@
+param([string]$Version, [switch]$VersionOnly)
+
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root = Split-Path -Parent $PSScriptRoot
@@ -39,7 +41,7 @@ function Write-Package($name, $files) {
 Push-Location -LiteralPath $root
 try {
     $manifest = Get-Content manifest.json -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ($manifest.manifest_version -ne 3 -or $manifest.version -notmatch '^\d+(\.\d+){1,3}$') { throw 'Invalid manifest' }
+    if ($manifest.manifest_version -ne 3) { throw 'Invalid manifest' }
     if ($manifest.host_permissions -or $manifest.content_scripts) { throw 'Review new host access before packaging' }
     $files = @('manifest.json','LICENSE','index.html','quick.html','style.css','buttons.css','quick.css',
         'ai.js','app.js','auto-tag.js','background.js','core.js','demo.js','dialogs.js','i18n.js','quick-overlay.js',
@@ -75,6 +77,10 @@ try {
     $materials = @('LICENSE','store/LISTING.zh-CN.md','store/LISTING.en.md','store/REVIEW.md','store/RELEASE.md',
         'store/mock-model.mjs','store/small-440x280.png','store/marquee-1400x560.png','assets/128.png',
         'docs/index.html','docs/site.js','docs/site.css','docs/privacy.html','docs/privacy.css','docs/logo.svg','docs/art.svg') + $screens
+    & node store/version.mjs "--version=$Version" @files
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot prepare extension version' }
+    if ($VersionOnly) { return }
+    $manifest = Get-Content manifest.json -Raw -Encoding UTF8 | ConvertFrom-Json
     Write-Package "OpenTag-v$($manifest.version).zip" $files
     Write-Package "OpenTag-store-v$($manifest.version).zip" $materials
 } finally { Pop-Location }
