@@ -83,3 +83,20 @@ button:enabled:active, .quick-item:active { filter: brightness(.95); }
 @keyframes star-ring { from { scale: .65; opacity: .9; } to { scale: 1.5; opacity: 0; } }
 @keyframes panel-in { from { opacity: 0; transform: translateY(4px) scale(.985); } }
 @keyframes fade-in { from { opacity: 0; } }
+
+:root[data-theme="dark"] .tool.accent { background: rgb(123 142 255 / 0.16); }
+:root[data-theme="dark"] .tool.danger { background: rgb(255 107 129 / 0.16); }
+:root[data-theme="dark"] .starred { background: rgb(255 191 55 / 0.14); }
+@media (hover: hover) {
+  :root[data-theme="dark"] .secondary:enabled:hover { color: #9fb0ff; background: #263047; border-color: #4b5d8a; box-shadow: 0 3px 10px #02050e55; }
+  :root[data-theme="dark"] .tool:enabled:hover,
+  :root[data-theme="dark"] .choice:hover,
+  :root[data-theme="dark"] .segments button:not(.active):hover,
+  :root[data-theme="dark"] .quick-head button:hover { background: rgb(123 142 255 / 0.18); color: #9fb0ff; }
+  :root[data-theme="dark"] .tool.accent:hover { background: rgb(123 142 255 / 0.25); }
+  :root[data-theme="dark"] .danger:hover,
+  :root[data-theme="dark"] [data-action=discard]:hover { background: rgb(255 107 129 / 0.22); color: #ff8e9d; }
+  :root[data-theme="dark"] button:is(.star,.starred):hover { color: #ffc94d; background: rgb(255 191 55 / 0.22); }
+  :root[data-theme="dark"] .domain-toggle:hover strong,
+  :root[data-theme="dark"] [data-action=locate]:hover { color: #9fb0ff; }
+}

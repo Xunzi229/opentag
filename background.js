@@ -21,12 +21,15 @@ async function showInTab(tab) {
     return chrome.runtime.sendMessage({type:'show-quick', tabId:tab.id});
   }
   if (!/^https?:\/\//i.test(tab.url || '')) return false;
-  const opacity = await Store.quickOpacity().catch(() => Store.defaultQuickOpacity);
+  const [opacity, theme] = await Promise.all([
+    Store.quickOpacity().catch(() => Store.defaultQuickOpacity),
+    Store.theme().catch(() => 'auto')
+  ]);
   pendingOverlay = {tabId:tab.id, token:crypto.randomUUID()};
   try {
     const [injection] = await chrome.scripting.executeScript({
       target: {tabId:tab.id}, func: mountQuickOverlay,
-      args: [chrome.runtime.getURL('quick.html'), pendingOverlay.token, opacity]
+      args: [chrome.runtime.getURL('quick.html'), pendingOverlay.token, opacity, theme]
     });
     return injection?.result;
   } finally {

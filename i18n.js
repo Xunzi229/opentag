@@ -206,6 +206,11 @@ const I18n = (() => {
       langZh: '简体中文',
       langEn: 'English',
       languageHint: '切换语言后立即生效，并同步应用到书签管理页和快捷搜索浮层。',
+      themeLabel: '主题外观',
+      themeAuto: '跟随系统',
+      themeLight: '浅色',
+      themeDark: '深色',
+      themeHint: '切换主题后立即生效，并同步应用到书签管理页和快捷搜索浮层。',
       versionLabel: '当前版本',
 
       // AI Settings
@@ -629,6 +634,11 @@ const I18n = (() => {
       langZh: '简体中文',
       langEn: 'English',
       languageHint: 'Takes effect immediately across both the Bookmark Manager and Quick Search overlay.',
+      themeLabel: 'Appearance',
+      themeAuto: 'System',
+      themeLight: 'Light',
+      themeDark: 'Dark',
+      themeHint: 'Takes effect immediately across both the Bookmark Manager and Quick Search overlay.',
       versionLabel: 'Version',
 
       // AI Settings

@@ -386,6 +386,7 @@ window.addEventListener('resize', () => { popover.hidden = true; });
 I18n.apply();
 $('#app-version').textContent = `v${Store.version}`;
 $$('[data-icon]').forEach(span => { span.innerHTML = icon(span.dataset.icon,19); });
+Store.theme().catch(() => {});
 Store.language().then(() => {
   I18n.apply();
   if (typeof QuickSearch !== 'undefined' && QuickSearch.applyI18n) QuickSearch.applyI18n();

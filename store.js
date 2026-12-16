@@ -293,6 +293,59 @@ const Store = (() => {
     return I18n.pref();
   }
 
+  const themeKey = 'theme';
+  const themeLocalKey = 'opentag-theme';
+  const darkQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
+  let themePref = 'auto';
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const saved = localStorage.getItem(themeLocalKey);
+      if (saved === 'light' || saved === 'dark' || saved === 'auto') themePref = saved;
+    }
+  } catch {}
+
+  function resolveTheme(pref = themePref) {
+    return pref === 'dark' || (pref === 'auto' && !!darkQuery?.matches) ? 'dark' : 'light';
+  }
+
+  function applyTheme(pref = themePref) {
+    const mode = resolveTheme(pref);
+    if (typeof document !== 'undefined') document.documentElement.dataset.theme = mode;
+    return mode;
+  }
+
+  async function theme(value) {
+    if (value !== undefined) {
+      const next = value === 'light' || value === 'dark' ? value : 'auto';
+      themePref = next;
+      try { if (typeof localStorage !== 'undefined') localStorage.setItem(themeLocalKey, next); } catch {}
+      if (native) await chrome.storage.local.set({ [themeKey]: next });
+      applyTheme(next);
+      return next;
+    }
+    if (native) {
+      const saved = (await chrome.storage.local.get(themeKey))[themeKey];
+      if (saved === 'light' || saved === 'dark' || saved === 'auto') {
+        themePref = saved;
+        try { if (typeof localStorage !== 'undefined') localStorage.setItem(themeLocalKey, saved); } catch {}
+      }
+    }
+    applyTheme(themePref);
+    return themePref;
+  }
+
+  applyTheme(themePref);
+  darkQuery?.addEventListener('change', () => { if (themePref === 'auto') applyTheme('auto'); });
+  if (native && typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
+    chrome.storage.onChanged.addListener(changes => {
+      if (changes[themeKey]?.newValue) {
+        themePref = changes[themeKey].newValue;
+        try { if (typeof localStorage !== 'undefined') localStorage.setItem(themeLocalKey, themePref); } catch {}
+        applyTheme(themePref);
+      }
+    });
+  }
+
   function watch(refresh) {
     if (native) {
       const api = chrome.bookmarks;
@@ -301,8 +354,8 @@ const Store = (() => {
     } else window.addEventListener('storage', refresh);
   }
 
-  const version = (native && chrome.runtime.getManifest?.().version) || '0.0.4.8';
+  const version = (native && chrome.runtime.getManifest?.().version) || '0.0.4.9';
 
   return { native, version, load, snapshot, change, patch, recordOpen, edit, remove, restore, settings, aiConsents, grantAiConsent, clearAiConsents,
-    quickCopyModifier, copyModifiers, copyModifierNames, defaultCopyModifier, quickOpacity, defaultQuickOpacity, language, watch };
+    quickCopyModifier, copyModifiers, copyModifierNames, defaultCopyModifier, quickOpacity, defaultQuickOpacity, language, theme, themePref: () => themePref, resolveTheme, applyTheme, watch };
 })();

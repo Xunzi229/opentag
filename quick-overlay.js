@@ -1,8 +1,13 @@
-function mountQuickOverlay(url, token, opacity = 50) {
+function mountQuickOverlay(url, token, opacity = 50, theme = 'auto') {
   if (globalThis.openTagOverlay?.isConnected) return true;
   const pct = Math.min(100, Math.max(40, Math.round(Number(opacity) || 50)));
   const alpha = pct / 100;
   const blur = pct < 100 ? Math.round(12 + (100 - pct) * 0.16) : 0;
+  const dark = theme === 'dark' || (theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  const scheme = dark ? 'dark' : 'light';
+  const surface = dark ? `rgba(22, 27, 42, ${alpha})` : `rgba(255, 255, 255, ${alpha})`;
+  const border = dark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.55)';
+  const backdrop = dark ? '#04071266' : '#101b443d';
   return new Promise(resolve => {
     const host = document.createElement('div');
     const root = host.attachShadow({mode:'closed'});
@@ -10,14 +15,14 @@ function mountQuickOverlay(url, token, opacity = 50) {
     const frame = document.createElement('iframe');
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(`
-      :host { all: initial !important; position: fixed !important; color-scheme: light; }
+      :host { all: initial !important; position: fixed !important; color-scheme: ${scheme}; }
       dialog { position: fixed; inset: 0; margin: auto; width: min(820px, 94vw); height: min(550px, 90dvh);
         max-width: none; max-height: none; padding: 0; border: 0; border-radius: 18px; overflow: hidden;
-        color-scheme: light; background: rgba(255, 255, 255, ${alpha});
+        color-scheme: ${scheme}; background: ${surface};
         ${blur ? `backdrop-filter: blur(${blur}px) saturate(160%); -webkit-backdrop-filter: blur(${blur}px) saturate(160%);` : ''}
-        box-shadow: 0 18px 70px #0c173a42${pct < 100 ? ', inset 0 0 0 1px rgba(255, 255, 255, 0.55)' : ''}; }
-      dialog::backdrop { background: #101b443d; }
-      iframe { display: block; width: 100%; height: 100%; border: 0; color-scheme: light; background: transparent; }
+        box-shadow: 0 18px 70px ${dark ? '#02050eb3' : '#0c173a42'}${pct < 100 ? `, inset 0 0 0 1px ${border}` : ''}; }
+      dialog::backdrop { background: ${backdrop}; }
+      iframe { display: block; width: 100%; height: 100%; border: 0; color-scheme: ${scheme}; background: transparent; }
     `);
     root.adoptedStyleSheets = [sheet];
     dialog.setAttribute('aria-label','快捷搜索书签');

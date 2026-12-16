@@ -50,6 +50,7 @@ function aiSettings(initialSection) {
   const local = !config.remote;
   const automatic = config.autoTag || 'local';
   const currentLang = I18n.pref();
+  const currentTheme = Store.themePref();
   const form = show(t('settings'), `
     <div class="settings-layout">
       <div class="settings-menu" role="tablist" aria-label="${esc(t('settingsCategoryAria'))}">
@@ -59,6 +60,13 @@ function aiSettings(initialSection) {
       </div>
       <div class="settings-content">
         <div id="settings-section-general" class="stack" ${section === 'general' ? '' : 'hidden'}>
+          <label>${esc(t('themeLabel'))}</label>
+          <div class="segments" id="theme-options" role="radiogroup" aria-label="${esc(t('themeLabel'))}">
+            <button type="button" class="${currentTheme === 'auto' ? 'active' : ''}" aria-pressed="${currentTheme === 'auto'}" data-theme="auto">${esc(t('themeAuto'))}</button>
+            <button type="button" class="${currentTheme === 'light' ? 'active' : ''}" aria-pressed="${currentTheme === 'light'}" data-theme="light">${esc(t('themeLight'))}</button>
+            <button type="button" class="${currentTheme === 'dark' ? 'active' : ''}" aria-pressed="${currentTheme === 'dark'}" data-theme="dark">${esc(t('themeDark'))}</button>
+          </div>
+          <p class="muted">${esc(t('themeHint'))}</p>
           <label>${esc(t('languageLabel'))}</label>
           <div class="segments" id="language-options" role="radiogroup" aria-label="${esc(t('languageLabel'))}">
             <button type="button" class="${currentLang === 'auto' ? 'active' : ''}" aria-pressed="${currentLang === 'auto'}" data-lang="auto">${esc(t('langAuto'))}</button>
@@ -173,6 +181,19 @@ function aiSettings(initialSection) {
     if (event.target.closest('#settings-section-quick') || event.target.closest('#settings-section-general')) return;
     update();
   };
+  for (const btn of $$('#theme-options button')) {
+    btn.onclick = async () => {
+      const next = btn.dataset.theme;
+      await Store.theme(next);
+      for (const choice of $$('#theme-options button')) {
+        const active = choice === btn;
+        choice.classList.toggle('active', active);
+        choice.setAttribute('aria-pressed', String(active));
+      }
+      if (typeof QuickSearch !== 'undefined' && QuickSearch.applyOpacity) Store.quickOpacity().then(QuickSearch.applyOpacity);
+      if (typeof ShortcutSettings !== 'undefined' && ShortcutSettings.refreshOpacityPreview) ShortcutSettings.refreshOpacityPreview();
+    };
+  }
   for (const btn of $$('#language-options button')) {
     btn.onclick = async () => {
       const next = btn.dataset.lang;

@@ -100,9 +100,10 @@ const QuickSearch = (() => {
     if (standalone) return;
     const pct = Math.min(100, Math.max(40, Math.round(Number(value) || Store.defaultQuickOpacity)));
     const blur = pct < 100 ? Math.round(12 + (100 - pct) * 0.16) : 0;
+    const dark = Store.resolveTheme() === 'dark';
     panel.style.setProperty('--quick-bg-alpha', String(pct / 100));
     panel.style.setProperty('--quick-bg-blur', `${blur}px`);
-    panel.style.setProperty('--quick-bg-border', pct < 100 ? '0.55' : '0');
+    panel.style.setProperty('--quick-bg-border', pct < 100 ? (dark ? '0.14' : '0.55') : '0');
   }
 
   async function show() {
@@ -120,7 +121,7 @@ const QuickSearch = (() => {
     }
     input.focus({preventScroll:true});
     try {
-      const [modifier] = await Promise.all([Store.quickCopyModifier(), Store.language().catch(() => {})]);
+      const [modifier] = await Promise.all([Store.quickCopyModifier(), Store.language().catch(() => {}), Store.theme().catch(() => {})]);
       if (current !== request) return;
       copyModifier = modifier;
       applyI18n();

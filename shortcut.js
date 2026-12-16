@@ -9,6 +9,7 @@ const ShortcutSettings = (() => {
   let shortcut = '';
   let warning = '';
   let testTimer;
+  let refreshOpacityPreview = () => {};
 
   function testResult(text, problem = false) {
     clearTimeout(testTimer);
@@ -194,14 +195,16 @@ const ShortcutSettings = (() => {
     function renderOpacity(value) {
       const pct = Math.min(100, Math.max(40, Math.round(Number(value) || Store.defaultQuickOpacity)));
       const blur = pct < 100 ? Math.round(12 + (100 - pct) * 0.16) : 0;
+      const dark = Store.resolveTheme() === 'dark';
       opacityInput.value = String(pct);
       opacityValue.textContent = `${pct}%`;
       opacityReset.hidden = pct === Store.defaultQuickOpacity;
-      opacityPreview.style.background = `rgba(255, 255, 255, ${pct / 100})`;
+      opacityPreview.style.background = dark ? `rgba(22, 27, 42, ${pct / 100})` : `rgba(255, 255, 255, ${pct / 100})`;
       opacityPreview.style.backdropFilter = blur ? `blur(${blur}px) saturate(160%)` : 'none';
       opacityPreview.style.webkitBackdropFilter = opacityPreview.style.backdropFilter;
       QuickSearch.applyOpacity(pct);
     }
+    refreshOpacityPreview = () => renderOpacity(opacityInput.value);
     Store.quickOpacity().then(renderOpacity);
     opacityInput.oninput = () => {
       renderOpacity(opacityInput.value);
@@ -257,5 +260,5 @@ const ShortcutSettings = (() => {
     });
   }
   refreshShortcut();
-  return { html, mount, refresh: refreshShortcut };
+  return { html, mount, refresh: refreshShortcut, refreshOpacityPreview: () => refreshOpacityPreview() };
 })();

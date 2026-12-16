@@ -65,3 +65,35 @@ dialog.quick-panel {
   .quick-head { gap: 8px; padding-inline: 14px; }
   #quick-input { font-size: 15px; }
 }
+
+:root[data-theme="dark"] .quick-window { background: #161b29; }
+:root[data-theme="dark"].quick-embedded,
+:root[data-theme="dark"].quick-embedded body,
+:root[data-theme="dark"].quick-embedded .quick-panel { color-scheme: dark; background: transparent; }
+:root[data-theme="dark"] .quick-panel { background: #161b29; color: #e8eefc; }
+:root[data-theme="dark"] dialog.quick-panel {
+  background: rgb(22 27 42 / var(--quick-bg-alpha, 0.5));
+  box-shadow: 0 18px 70px #02050eb3, inset 0 0 0 1px rgb(255 255 255 / var(--quick-bg-border, 0.14));
+}
+:root[data-theme="dark"] .quick-head { color: #8da0ff; border-bottom-color: rgb(255 255 255 / 0.1); }
+:root[data-theme="dark"] #quick-input { color: #f2f5ff; }
+:root[data-theme="dark"] #quick-input::placeholder { color: #8693b0; }
+:root[data-theme="dark"] .quick-head button { color: #b2bfd9; border-color: rgb(255 255 255 / 0.16); background: rgb(255 255 255 / 0.08); }
+:root[data-theme="dark"] .quick-head button:hover { color: #a5b5ff; border-color: rgb(141 160 255 / 0.5); }
+:root[data-theme="dark"] #quick-status { color: #909db8; }
+:root[data-theme="dark"] #quick-status-hint { color: #8492b0; }
+:root[data-theme="dark"] .quick-panel.copy-mode #quick-status-hint { color: #9bb0ff; }
+:root[data-theme="dark"] #quick-list { scrollbar-color: rgb(255 255 255 / 0.16) transparent; }
+:root[data-theme="dark"] .quick-item[aria-selected=true] { background: rgb(123 142 255 / 0.2); color: #b5c3ff; }
+:root[data-theme="dark"] .quick-item .initial { background: rgb(123 142 255 / 0.2); color: #9db0ff; }
+:root[data-theme="dark"] .quick-label span { color: #94a2bf; }
+:root[data-theme="dark"] .quick-tag { background: rgb(255 255 255 / 0.09); color: #b8c4dc; }
+:root[data-theme="dark"] .quick-item[aria-selected=true] .quick-tag { color: #c7d2ff; background: rgb(255 255 255 / 0.14); }
+:root[data-theme="dark"] .quick-enter { color: #8da0ff; }
+:root[data-theme="dark"] .quick-panel.copy-mode .quick-item[aria-selected=true] .quick-enter::after { background: #5a6ff5; }
+:root[data-theme="dark"] #quick-toast {
+  color: #b7c6ff; background: rgb(22 27 42 / 0.88); border-color: rgb(141 160 255 / 0.34);
+  box-shadow: 0 8px 24px #02050e88, inset 0 1px 0 rgb(255 255 255 / 0.08);
+}
+:root[data-theme="dark"] #quick-toast .icon { color: #8da0ff; }
+:root[data-theme="dark"] #quick-toast.error { color: #ff8e9d; background: rgb(38 20 26 / 0.92); border-color: rgb(255 122 138 / 0.35); }
