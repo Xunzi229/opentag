@@ -11,13 +11,15 @@ if (english) {
 
 const screenImage = document.querySelector('#screen');
 const buttons = document.querySelectorAll('[data-image]');
-screenImage.alt = buttons[0].textContent;
-for (const button of buttons) {
-  button.onclick = () => {
-    for (const choice of buttons) choice.setAttribute('aria-pressed', String(choice === button));
-    screenImage.src = `images/${button.dataset.image}.png`;
-    screenImage.alt = button.textContent;
-  };
+if (screenImage && buttons.length) {
+  screenImage.alt = buttons[0].textContent;
+  for (const button of buttons) {
+    button.onclick = () => {
+      for (const choice of buttons) choice.setAttribute('aria-pressed', String(choice === button));
+      screenImage.src = `images/${button.dataset.image}.png`;
+      screenImage.alt = button.textContent;
+    };
+  }
 }
 
 (() => {
@@ -177,7 +179,8 @@ for (const button of buttons) {
   }
 
   function applyHue(hue) {
-    const val = Math.min(360, Math.max(0, Math.round(Number(hue) || 230)));
+    const parsed = Number(hue);
+    const val = Number.isFinite(parsed) ? Math.min(360, Math.max(0, Math.round(parsed))) : 230;
     hueInput.value = String(val);
     stage.style.setProperty('--qs-hue', String(val));
     for (const btn of swatches) {
@@ -186,7 +189,8 @@ for (const button of buttons) {
   }
 
   function applyOpacity(value) {
-    const pct = Math.min(100, Math.max(40, Math.round(Number(value) || 50)));
+    const parsed = Number(value);
+    const pct = Number.isFinite(parsed) ? Math.min(100, Math.max(40, Math.round(parsed))) : 50;
     const blur = pct < 100 ? Math.round(12 + (100 - pct) * 0.16) : 0;
     opacityInput.value = String(pct);
     opacityVal.textContent = `${pct}%`;
@@ -203,9 +207,11 @@ for (const button of buttons) {
     }
   }
 
-  hueInput.oninput = () => applyHue(hueInput.value);
+  for (const evt of ['input', 'change']) {
+    hueInput.addEventListener(evt, () => applyHue(hueInput.value));
+    opacityInput.addEventListener(evt, () => applyOpacity(opacityInput.value));
+  }
   for (const btn of swatches) btn.onclick = () => applyHue(btn.dataset.hue);
-  opacityInput.oninput = () => applyOpacity(opacityInput.value);
   for (const btn of themeBtns) btn.onclick = () => applyTheme(btn.dataset.theme);
 
   input.oninput = renderList;
