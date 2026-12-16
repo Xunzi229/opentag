@@ -15,12 +15,14 @@ const QuickSearch = (() => {
       <button type="button" aria-label="${esc(t('quickCloseAria'))}" title="${esc(t('quickCloseAria'))}">Esc</button>
     </div>
     <div id="quick-status" role="status"><span id="quick-status-text"></span><span id="quick-status-hint"></span></div>
-    <div id="quick-list" role="listbox" aria-label="${esc(t('quickListAria'))}"></div>`;
+    <div id="quick-list" role="listbox" aria-label="${esc(t('quickListAria'))}"></div>
+    <div id="quick-toast" role="status" aria-live="polite" hidden></div>`;
   document.body.append(panel);
   const input = panel.querySelector('input');
   const list = panel.querySelector('#quick-list');
   const status = panel.querySelector('#quick-status-text');
   const statusHint = panel.querySelector('#quick-status-hint');
+  const toast = panel.querySelector('#quick-toast');
   const closeBtn = panel.querySelector('.quick-head button');
 
   function applyI18n() {
@@ -131,9 +133,25 @@ const QuickSearch = (() => {
     }
   }
 
+  function showQuickToast(text, failed = false) {
+    toast.classList.toggle('error', failed);
+    toast.innerHTML = `${failed ? '' : icon('check',14)}<span>${esc(text)}</span>`;
+    toast.hidden = false;
+    toast.classList.remove('show');
+    void toast.offsetWidth;
+    toast.classList.add('show');
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => {
+      toast.classList.remove('show');
+      toast.hidden = true;
+    }, 1600);
+  }
+
   function dismiss() {
     request++;
     clearTimeout(copyTimer);
+    toast.classList.remove('show');
+    toast.hidden = true;
     setCopyMode(false);
     if (overlayPort) overlayPort.postMessage('close');
     else if (standalone) window.close();
@@ -162,15 +180,10 @@ const QuickSearch = (() => {
     if (!item || opening) return;
     const ok = await copyText(item.url);
     if (!ok) {
-      status.textContent = t('quickCopyFailed');
+      showQuickToast(t('quickCopyFailed'), true);
       return;
     }
-    status.textContent = t('quickCopied', { url: item.url });
-    clearTimeout(copyTimer);
-    copyTimer = setTimeout(() => {
-      const query = input.value.trim();
-      status.textContent = query ? t('quickFound', { count: results.length }) : t('quickRecent', { count: results.length });
-    }, 2000);
+    showQuickToast(t('copyDemoBadge'));
   }
 
   async function openResult(index) {

@@ -241,8 +241,12 @@ const Store = (() => {
 
   const platform = navigator.userAgentData?.platform || navigator.platform || navigator.userAgent;
   const isMac = /Mac|iPhone|iPad|iPod/i.test(platform);
-  const copyModifiers = {altKey:'Alt+', ctrlKey:'Ctrl+', shiftKey:'Shift+'};
-  if (isMac) copyModifiers.metaKey = '⌘';
+  const copyModifiers = isMac
+    ? { metaKey: '⌘', altKey: '⌥', ctrlKey: '⌃', shiftKey: '⇧' }
+    : { altKey: 'Alt+', ctrlKey: 'Ctrl+', shiftKey: 'Shift+' };
+  const copyModifierNames = isMac
+    ? { metaKey: 'Command (⌘) + Return', altKey: 'Option (⌥) + Return', ctrlKey: 'Control (⌃) + Return', shiftKey: 'Shift (⇧) + Return' }
+    : { altKey: 'Alt+Enter', ctrlKey: 'Ctrl+Enter', shiftKey: 'Shift+Enter' };
   const defaultCopyModifier = isMac ? 'metaKey' : /\bWin(?:dows|32|64)\b/i.test(platform) ? 'altKey' : 'ctrlKey';
 
   async function quickCopyModifier(value) {
@@ -297,8 +301,8 @@ const Store = (() => {
     } else window.addEventListener('storage', refresh);
   }
 
-  const version = (native && chrome.runtime.getManifest?.().version) || '0.0.4.1';
+  const version = (native && chrome.runtime.getManifest?.().version) || '0.0.4.8';
 
   return { native, version, load, snapshot, change, patch, recordOpen, edit, remove, restore, settings, aiConsents, grantAiConsent, clearAiConsents,
-    quickCopyModifier, copyModifiers, defaultCopyModifier, quickOpacity, defaultQuickOpacity, language, watch };
+    quickCopyModifier, copyModifiers, copyModifierNames, defaultCopyModifier, quickOpacity, defaultQuickOpacity, language, watch };
 })();

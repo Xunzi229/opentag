@@ -1,10 +1,10 @@
 .quick-window { margin: 0; background: white; }
 html.quick-embedded, html.quick-embedded body, html.quick-embedded .quick-panel { color-scheme: light; background: transparent; }
 .quick-window .quick-panel { height: 100dvh; }
-.quick-window .quick-panel, dialog.quick-panel[open] { display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
+.quick-window .quick-panel, dialog.quick-panel[open] { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
 .quick-panel, .quick-panel * { box-sizing: border-box; }
 .quick-panel {
-  padding: 0; border: 0; background: white; color: #1d2841; overflow: hidden;
+  position: relative; padding: 0; border: 0; background: white; color: #1d2841; overflow: hidden;
   font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 dialog.quick-panel {
@@ -21,9 +21,9 @@ dialog.quick-panel {
 #quick-input::placeholder { color: #949eb3; }
 #quick-trigger kbd:hover, .quick-head button:hover { color: #465af4; border-color: #b8c5fc; }
 .quick-head button { color: #65718a; font: 12px/18px 'Segoe UI',sans-serif; border: 1px solid rgb(29 40 65 / 0.14); background: rgb(255 255 255 / 0.72); cursor: pointer; padding: 4px 9px; border-radius: 7px; }
-#quick-status { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #79849b; padding: 12px 21px 8px; font-size: 12px; }
+#quick-status { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; color: #79849b; padding: 12px 21px 8px; font-size: 12px; }
 #quick-status-text { flex: none; }
-#quick-status-hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8c96ad; }
+#quick-status-hint { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8c96ad; }
 .quick-panel.copy-mode #quick-status-hint { color: #465af4; font-weight: 500; }
 #quick-list { overflow-y: auto; padding: 0 9px; margin-bottom: 9px; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #dfe4ef transparent; }
 .quick-item { gap: 9px; cursor: pointer; padding: 9px 12px; border-radius: 10px; }
@@ -37,12 +37,28 @@ dialog.quick-panel {
 .quick-label span { display: block; color: #596b89; margin-top: 2px; font-size: 12px; overflow-wrap: anywhere; }
 .quick-tag { max-width: min(130px, 16vw); font-size: 11.5px; background: rgb(29 40 65 / 0.06); border-radius: 6px; padding: 2px 7px; color: #687697; }
 .quick-item[aria-selected=true] .quick-tag { color: #4a5edc; background: rgb(255 255 255 / 0.8); }
-.quick-enter { opacity: 0; color: #465af4; font-size: 19px; }
+.quick-enter { flex: none; opacity: 0; color: #465af4; font-size: 19px; }
 .quick-item[aria-selected=true] .quick-enter { opacity: 1; }
 .quick-panel.copy-mode .quick-item[aria-selected=true] .quick-enter { font-size: 0; }
 .quick-panel.copy-mode .quick-item[aria-selected=true] .quick-enter::after {
   content: attr(data-copy); display: inline-block; font-size: 11.5px; font-weight: 600;
   padding: 2px 7px; border-radius: 6px; background: #465af4; color: white; white-space: nowrap;
+}
+#quick-toast {
+  position: absolute; top: 69px; left: 50%; transform: translateX(-50%); z-index: 5; pointer-events: none;
+  display: inline-flex; align-items: center; gap: 5px; max-width: calc(100% - 40px);
+  padding: 5px 11px; border-radius: 9px; font-size: 12px; font-weight: 500; line-height: 18px; white-space: nowrap;
+  color: #354dd9; background: rgb(255 255 255 / 0.86); border: 1px solid rgb(70 90 244 / 0.22);
+  box-shadow: 0 6px 20px rgb(12 23 58 / 0.14), inset 0 1px 0 rgb(255 255 255 / 0.8);
+  backdrop-filter: blur(14px) saturate(160%); -webkit-backdrop-filter: blur(14px) saturate(160%);
+}
+#quick-toast .icon { color: #465af4; stroke-width: 2.2; }
+#quick-toast[hidden] { display: none; }
+#quick-toast.error { color: #c43245; background: rgb(255 255 255 / 0.9); border-color: rgb(216 65 83 / 0.28); }
+#quick-toast.show { animation: quick-toast-in .18s ease-out; }
+@keyframes quick-toast-in {
+  from { opacity: 0; transform: translate(-50%, -6px) scale(0.96); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
 @media (max-width: 500px) {
   .quick-tag { display: none; }

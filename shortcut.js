@@ -34,6 +34,8 @@ const ShortcutSettings = (() => {
     }
     if (!$('#shortcut-keys')) return;
     $('#shortcut-keys').innerHTML = shortcut ? shortcut.split('+').map(key => `<kbd>${esc(key)}</kbd>`).join(' + ') : esc(t('unbound'));
+    const demoKey = $('#shortcut-demo-key');
+    if (demoKey) demoKey.textContent = shortcut || suggested;
     $('#shortcut-issue').hidden = !warning;
     $('#shortcut-issue').textContent = warning;
     const testButton = $('#shortcut-test');
@@ -74,24 +76,64 @@ const ShortcutSettings = (() => {
         <button type="button" aria-pressed="false" aria-controls="quick-tab-appearance">${icon('sparkles',16)}${esc(t('tabAppearance'))}</button>
       </div>
       <div id="quick-tab-shortcut" class="stack">
-        <div class="shortcut-binding"><strong>${icon('search',18)}${esc(t('quickSearchBookmarks'))}</strong><span id="shortcut-keys"></span></div>
-        <p class="hint shortcut-alert" id="shortcut-issue" role="alert" hidden></p>
-        ${Store.native ? `
-          <p class="muted">${esc(t('shortcutDefaultDesc', { shortcut: suggestedHint }))}</p>
-          <div class="inline"><button type="button" class="btn primary" id="shortcut-edit">${icon('external-link',16)}${esc(t('editShortcut'))}</button>
-            <button type="button" class="btn secondary" id="shortcut-test">${esc(t('testShortcut'))}</button></div>
-          <p class="hint" id="shortcut-result" role="status" hidden></p>
-          <p class="muted">${esc(t('shortcutScopeNote'))}</p>`
-          : `<p class="hint">${esc(t('shortcutDemoNote'))}</p>`}
-        <div class="shortcut-binding">
-          <label for="quick-copy-modifier"><strong>${icon('copy',18)}${esc(t('copyUrl'))}</strong></label>
-          <select class="field" id="quick-copy-modifier" disabled>
-            ${Object.entries(Store.copyModifiers).map(([key, label]) => {
-              const shortcut = label + 'Enter';
-              return option(key, key === Store.defaultCopyModifier ? t('defaultCopyShortcut', { shortcut }) : shortcut, Store.defaultCopyModifier);
-            }).join('')}
-          </select>
-        </div>
+        <section class="shortcut-group">
+          <div class="shortcut-group-head">
+            <div class="shortcut-group-title">
+              <strong>${icon('search',17)}${esc(t('quickSearchBookmarks'))}</strong>
+              <p class="shortcut-group-desc">${esc(t('shortcutDemoCaption'))}</p>
+            </div>
+            <span id="shortcut-keys"></span>
+          </div>
+          <p class="hint shortcut-alert" id="shortcut-issue" role="alert" hidden></p>
+          <div class="shortcut-demo-stage" aria-hidden="true">
+            <div class="shortcut-demo-trigger"><kbd id="shortcut-demo-key">${esc(shortcut || suggested)}</kbd><span class="shortcut-demo-arrow">→</span></div>
+            <div class="shortcut-demo-card">
+              <div class="shortcut-demo-input">${icon('search',13)}<span>${esc(t('shortcutDemoSearch'))}</span><kbd>Esc</kbd></div>
+              <div class="shortcut-demo-row active">
+                <span class="shortcut-demo-fav">O</span>
+                <div class="shortcut-demo-meta"><strong>${esc(t('shortcutDemoItemTitle'))}</strong><span>${esc(t('shortcutDemoItemMeta'))}</span></div>
+                <span class="shortcut-demo-enter">↵</span>
+              </div>
+            </div>
+          </div>
+          ${Store.native ? `
+            <div class="shortcut-group-foot">
+              <div class="inline">
+                <button type="button" class="btn primary compact" id="shortcut-edit">${icon('external-link',15)}${esc(t('editShortcut'))}</button>
+                <button type="button" class="btn secondary compact" id="shortcut-test">${esc(t('testShortcut'))}</button>
+              </div>
+              <p class="shortcut-group-note">${esc(t('shortcutDefaultDesc', { shortcut: suggestedHint }))} ${esc(t('shortcutScopeNote'))}</p>
+            </div>
+            <p class="hint" id="shortcut-result" role="status" hidden></p>`
+            : `<p class="shortcut-group-note">${esc(t('shortcutDemoNote'))}</p>`}
+        </section>
+
+        <section class="shortcut-group">
+          <div class="shortcut-group-head">
+            <div class="shortcut-group-title">
+              <label for="quick-copy-modifier"><strong>${icon('copy',17)}${esc(t('copyUrl'))}</strong></label>
+              <p class="shortcut-group-desc">${esc(t('copyDemoCaption'))}</p>
+            </div>
+            <select class="field" id="quick-copy-modifier" disabled>
+              ${Object.entries(Store.copyModifierNames).map(([key, shortcut]) =>
+                option(key, key === Store.defaultCopyModifier ? t('defaultCopyShortcut', { shortcut }) : shortcut, Store.defaultCopyModifier)
+              ).join('')}
+            </select>
+          </div>
+          <div class="shortcut-demo-stage" aria-hidden="true">
+            <div class="shortcut-demo-card">
+              <div class="shortcut-demo-status">
+                <span class="shortcut-demo-copied">${icon('check',12)}${esc(t('copyDemoBadge'))}</span>
+                <span class="shortcut-demo-url">https://docs.opentag.dev/guide</span>
+              </div>
+              <div class="shortcut-demo-row active">
+                <span class="shortcut-demo-fav">O</span>
+                <div class="shortcut-demo-meta"><strong>${esc(t('shortcutDemoItemTitle'))}</strong><span>${esc(t('shortcutDemoItemMeta'))}</span></div>
+                <span class="shortcut-demo-pill" id="copy-demo-pill">${esc(Store.copyModifiers[Store.defaultCopyModifier])}↵ ${esc(t('quickCopyAction'))}</span>
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
       <div id="quick-tab-appearance" class="stack" hidden>
         <div class="quick-opacity-box">
@@ -122,15 +164,22 @@ const ShortcutSettings = (() => {
       $('.modal-body').scrollTop = 0;
     };
     const copyInput = $('#quick-copy-modifier');
+    const copyDemoPill = $('#copy-demo-pill');
+    const updateCopyDemo = key => {
+      if (copyDemoPill) copyDemoPill.textContent = `${Store.copyModifiers[key] || Store.copyModifiers[Store.defaultCopyModifier]}↵ ${t('quickCopyAction')}`;
+    };
     Store.quickCopyModifier().then(saved => {
       copyInput.value = saved;
+      updateCopyDemo(saved);
       copyInput.disabled = false;
       copyInput.onchange = async () => {
         copyInput.disabled = true;
         try {
           saved = await Store.quickCopyModifier(copyInput.value);
+          updateCopyDemo(saved);
         } catch (error) {
           copyInput.value = saved;
+          updateCopyDemo(saved);
           report(error);
         } finally {
           copyInput.disabled = false;
