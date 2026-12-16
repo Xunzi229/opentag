@@ -20,7 +20,6 @@ async function showInTab(tab) {
   if (tab.url?.startsWith(chrome.runtime.getURL('index.html'))) {
     return chrome.runtime.sendMessage({type:'show-quick', tabId:tab.id});
   }
-  if (!/^https?:\/\//i.test(tab.url || '')) return false;
   const [opacity, theme] = await Promise.all([
     Store.quickOpacity().catch(() => Store.defaultQuickOpacity),
     Store.theme().catch(() => 'auto')
