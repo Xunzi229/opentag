@@ -77,24 +77,24 @@ nav { overflow: auto; padding-top: 17px; scrollbar-width: thin; scrollbar-color:
 .btn.compact { height: 34px; padding: 0 13px; border-radius: 9px; font-size: 13px; }
 #shortcut-keys kbd { display: inline-block; padding: 4px 9px; font-size: 13px; font-weight: 600; color: var(--blue); border-color: #cfd8ff; background: white; box-shadow: 0 2px 0 #e2e7fb; }
 #quick-copy-modifier { width: auto; max-width: 100%; cursor: pointer; padding: 7px 11px; font-size: 13px; }
-.shortcut-demo-stage { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 11px; background: linear-gradient(135deg, #eef2ff 0%, #f5f3ff 55%, #eef9ff 100%); border: 1px solid #e6ebfa; }
+.shortcut-demo-stage { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 11px; background: linear-gradient(125deg, #465af4 0%, #7d5ef7 45%, #38c2b0 100%); border: 0; }
 .shortcut-demo-trigger { flex: none; display: inline-flex; align-items: center; gap: 6px; }
-.shortcut-demo-trigger kbd { padding: 4px 8px; font-size: 12px; font-weight: 600; color: var(--blue); border-color: #c5d0ff; box-shadow: 0 2px 0 #dce3ff; }
-.shortcut-demo-arrow { color: #8c98b4; font-size: 13px; }
-.shortcut-demo-card { flex: 1; min-width: 0; border-radius: 10px; background: rgb(255 255 255 / 0.92); border: 1px solid rgb(255 255 255 / 0.95); box-shadow: 0 4px 14px #15224c12; overflow: hidden; }
-.shortcut-demo-input { display: flex; align-items: center; gap: 7px; padding: 6px 10px; border-bottom: 1px solid #edf0f7; color: var(--blue); font-size: 12px; }
-.shortcut-demo-input span { flex: 1; color: #949eb3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.shortcut-demo-input kbd { font-size: 10px; padding: 0 5px; line-height: 16px; }
-.shortcut-demo-status { position: relative; display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-height: 34px; padding: 6px 10px; border-bottom: 1px solid #edf0f7; font-size: 11px; }
+.shortcut-demo-trigger kbd { padding: 4px 8px; font-size: 12px; font-weight: 600; color: #354dd9; background: rgb(255 255 255 / 0.9); border-color: rgb(255 255 255 / 0.7); box-shadow: 0 3px 10px #0c173a26; }
+.shortcut-demo-arrow { color: rgb(255 255 255 / 0.9); font-size: 13px; font-weight: 600; }
+.shortcut-demo-card { flex: 1; min-width: 0; border-radius: 10px; background: rgb(255 255 255 / var(--quick-demo-alpha, 0.5)); backdrop-filter: var(--quick-demo-blur, blur(20px) saturate(160%)); -webkit-backdrop-filter: var(--quick-demo-blur, blur(20px) saturate(160%)); border: 1px solid rgb(255 255 255 / var(--quick-demo-border-light, 0.55)); box-shadow: 0 8px 24px #0c173a29; overflow: hidden; }
+.shortcut-demo-input { display: flex; align-items: center; gap: 7px; padding: 6px 10px; border-bottom: 1px solid rgb(29 40 65 / 0.1); color: var(--blue); font-size: 12px; }
+.shortcut-demo-input span { flex: 1; color: #4b5975; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shortcut-demo-input kbd { font-size: 10px; padding: 0 5px; line-height: 16px; background: rgb(255 255 255 / 0.72); border-color: rgb(29 40 65 / 0.14); color: #52607b; }
+.shortcut-demo-status { position: relative; display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-height: 34px; padding: 6px 10px; border-bottom: 1px solid rgb(29 40 65 / 0.1); font-size: 11px; }
 .shortcut-demo-url { color: #465af4; font-weight: 500; max-width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shortcut-demo-copied { position: absolute; left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 4px; color: #354dd9; background: rgb(255 255 255 / 0.92); border: 1px solid rgb(70 90 244 / 0.22); box-shadow: 0 3px 10px rgb(12 23 58 / 0.1); padding: 2px 9px; border-radius: 7px; font-size: 11px; font-weight: 500; white-space: nowrap; }
 .shortcut-demo-copied .icon { color: #465af4; stroke-width: 2.2; }
 .shortcut-demo-row { display: flex; align-items: center; gap: 8px; padding: 6px 9px; margin: 4px; border-radius: 7px; }
-.shortcut-demo-row.active { background: rgb(70 90 244 / 0.1); }
-.shortcut-demo-fav { flex: none; width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; background: #edf1ff; color: var(--blue); font-size: 11px; font-weight: 700; }
+.shortcut-demo-row.active { background: rgb(70 90 244 / 0.13); }
+.shortcut-demo-fav { flex: none; width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; background: rgb(70 90 244 / 0.12); color: var(--blue); font-size: 11px; font-weight: 700; }
 .shortcut-demo-meta { flex: 1; min-width: 0; }
-.shortcut-demo-meta strong { display: block; font-size: 12px; color: #26367a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.shortcut-demo-meta span { display: block; font-size: 10.5px; color: #677694; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shortcut-demo-meta strong { display: block; font-size: 12px; color: #192541; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shortcut-demo-meta span { display: block; font-size: 10.5px; color: #465573; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shortcut-demo-enter { color: var(--blue); font-size: 14px; font-weight: 600; }
 .shortcut-demo-pill { flex: none; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 6px; background: var(--blue); color: white; white-space: nowrap; }
 .quick-opacity-box { display: grid; gap: 10px; }
@@ -106,7 +106,7 @@ nav { overflow: auto; padding-top: 17px; scrollbar-width: thin; scrollbar-color:
 #quick-opacity { width: 100%; accent-color: var(--blue); cursor: pointer; margin: 2px 0; }
 .quick-opacity-scale { font-size: 11.5px; color: var(--muted); }
 .quick-opacity-stage { padding: 14px; border-radius: 12px; background: linear-gradient(125deg, #465af4 0%, #7d5ef7 45%, #38c2b0 100%); background-size: cover; }
-.quick-opacity-preview { display: flex; align-items: center; gap: 9px; padding: 10px 13px; border-radius: 11px; color: #465af4; box-shadow: 0 6px 20px #0c173a29, inset 0 0 0 1px rgba(255, 255, 255, 0.55); }
+.quick-opacity-preview { display: flex; align-items: center; gap: 9px; padding: 10px 13px; border-radius: 11px; color: #465af4; background: rgb(255 255 255 / var(--quick-demo-alpha, 0.5)); backdrop-filter: var(--quick-demo-blur, blur(20px) saturate(160%)); -webkit-backdrop-filter: var(--quick-demo-blur, blur(20px) saturate(160%)); box-shadow: 0 6px 20px #0c173a29, inset 0 0 0 1px rgb(255 255 255 / var(--quick-demo-border-light, 0.55)); }
 .quick-opacity-preview span { flex: 1; font-size: 13px; color: #3d4a65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quick-opacity-preview kbd { background: rgb(255 255 255 / 0.72); border-color: rgb(29 40 65 / 0.14); }
 
@@ -449,19 +449,20 @@ progress { width: 100%; accent-color: var(--blue); }
 :root[data-theme="dark"] #error:not(:empty) { color: #ff7a8a !important; }
 :root[data-theme="dark"] .shortcut-group { background: #1b2233; border-color: #29334a; }
 :root[data-theme="dark"] #shortcut-keys kbd { color: var(--blue); background: #242d44; border-color: #3a496e; box-shadow: 0 2px 0 #121724; }
-:root[data-theme="dark"] .shortcut-demo-stage { background: linear-gradient(135deg, #1b2442 0%, #241f42 55%, #182b3a 100%); border-color: #2d3857; }
-:root[data-theme="dark"] .shortcut-demo-trigger kbd { color: var(--blue); background: #242d44; border-color: #3d4d75; box-shadow: 0 2px 0 #121724; }
-:root[data-theme="dark"] .shortcut-demo-card { background: rgb(22 27 42 / 0.92); border-color: rgb(255 255 255 / 0.12); box-shadow: 0 6px 18px #02050e66; }
+:root[data-theme="dark"] .shortcut-demo-stage { background: linear-gradient(125deg, #2b3bb8 0%, #5239b8 48%, #1d7a72 100%); border: 0; }
+:root[data-theme="dark"] .shortcut-demo-trigger kbd { color: #c7d2ff; background: rgb(22 27 42 / 0.82); border-color: rgb(255 255 255 / 0.22); box-shadow: 0 3px 10px #02050e55; }
+:root[data-theme="dark"] .shortcut-demo-card { background: rgb(22 27 42 / var(--quick-demo-alpha, 0.5)); border-color: rgb(255 255 255 / var(--quick-demo-border-dark, 0.16)); box-shadow: 0 8px 24px #02050e66; }
 :root[data-theme="dark"] .shortcut-demo-input,
-:root[data-theme="dark"] .shortcut-demo-status { border-bottom-color: #28324a; }
-:root[data-theme="dark"] .shortcut-demo-input span { color: #7e8ba8; }
+:root[data-theme="dark"] .shortcut-demo-status { border-bottom-color: rgb(255 255 255 / 0.1); }
+:root[data-theme="dark"] .shortcut-demo-input span { color: #a6b3ce; }
+:root[data-theme="dark"] .shortcut-demo-input kbd { background: rgb(255 255 255 / 0.1); border-color: rgb(255 255 255 / 0.18); color: #c7d2ea; }
 :root[data-theme="dark"] .shortcut-demo-url { color: #8da0ff; }
 :root[data-theme="dark"] .shortcut-demo-copied { color: #9db0ff; background: rgb(30 37 58 / 0.94); border-color: rgb(123 142 255 / 0.32); }
 :root[data-theme="dark"] .shortcut-demo-copied .icon { color: #8da0ff; }
 :root[data-theme="dark"] .shortcut-demo-row.active { background: rgb(123 142 255 / 0.16); }
 :root[data-theme="dark"] .shortcut-demo-fav { background: rgb(123 142 255 / 0.2); color: #9db0ff; }
-:root[data-theme="dark"] .shortcut-demo-meta strong { color: #e2e8ff; }
-:root[data-theme="dark"] .shortcut-demo-meta span { color: #8e9bb7; }
-:root[data-theme="dark"] .quick-opacity-preview { color: #8da0ff; box-shadow: 0 6px 20px #02050e66, inset 0 0 0 1px rgb(255 255 255 / 0.16); }
+:root[data-theme="dark"] .shortcut-demo-meta strong { color: #eef2ff; }
+:root[data-theme="dark"] .shortcut-demo-meta span { color: #b4c0d9; }
+:root[data-theme="dark"] .quick-opacity-preview { color: #8da0ff; background: rgb(22 27 42 / var(--quick-demo-alpha, 0.5)); box-shadow: 0 6px 20px #02050e66, inset 0 0 0 1px rgb(255 255 255 / var(--quick-demo-border-dark, 0.16)); }
 :root[data-theme="dark"] .quick-opacity-preview span { color: #cfd8ec; }
 :root[data-theme="dark"] .quick-opacity-preview kbd { background: rgb(22 27 42 / 0.72); border-color: rgb(255 255 255 / 0.16); color: #b9c5df; }
