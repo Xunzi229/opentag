@@ -354,7 +354,7 @@ const Store = (() => {
     } else window.addEventListener('storage', refresh);
   }
 
-  const version = (native && chrome.runtime.getManifest?.().version) || '0.0.4.10';
+  const version = (native && chrome.runtime.getManifest?.().version) || '0.0.4.11';
 
   return { native, version, load, snapshot, change, patch, recordOpen, edit, remove, restore, settings, aiConsents, grantAiConsent, clearAiConsents,
     quickCopyModifier, copyModifiers, copyModifierNames, defaultCopyModifier, quickOpacity, defaultQuickOpacity, language, theme, themePref: () => themePref, resolveTheme, applyTheme, watch };
