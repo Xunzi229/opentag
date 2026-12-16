@@ -46,9 +46,9 @@ function folderContextOption(enabled, scope) {
 }
 
 function aiSettings(initialSection) {
-  const section = ['general', 'ai', 'quick'].includes(initialSection) ? initialSection : 'ai';
+  const section = ['general', 'ai', 'quick', 'backup'].includes(initialSection) ? initialSection : 'ai';
   const local = !config.remote;
-  const automatic = config.autoTag || 'local';
+  const automatic = config.autoTag || (config.remote ? 'remote' : 'local');
   const currentLang = I18n.pref();
   const currentTheme = Store.themePref();
   const form = show(t('settings'), `
@@ -57,6 +57,7 @@ function aiSettings(initialSection) {
         <button type="button" class="${section === 'general' ? 'active' : ''}" role="tab" aria-selected="${section === 'general'}" aria-controls="settings-section-general" data-section="general">${icon('globe',16)}<span>${esc(t('menuGeneral'))}</span></button>
         <button type="button" class="${section === 'ai' ? 'active' : ''}" role="tab" aria-selected="${section === 'ai'}" aria-controls="settings-section-ai" data-section="ai">${icon('sparkles',16)}<span>${esc(t('menuAi'))}</span></button>
         <button type="button" class="${section === 'quick' ? 'active' : ''}" role="tab" aria-selected="${section === 'quick'}" aria-controls="settings-section-quick" data-section="quick">${icon('keyboard',16)}<span>${esc(t('menuQuick'))}</span><span class="mode" id="settings-shortcut-badge" hidden></span></button>
+        <button type="button" class="${section === 'backup' ? 'active' : ''}" role="tab" aria-selected="${section === 'backup'}" aria-controls="settings-section-backup" data-section="backup">${icon('download',16)}<span>${esc(t('menuBackup'))}</span></button>
       </div>
       <div class="settings-content">
         <div id="settings-section-general" class="stack" ${section === 'general' ? '' : 'hidden'}>
@@ -137,6 +138,26 @@ function aiSettings(initialSection) {
         <div id="settings-section-quick" class="stack" ${section === 'quick' ? '' : 'hidden'}>
           ${ShortcutSettings.html()}
         </div>
+        <div id="settings-section-backup" class="stack" ${section === 'backup' ? '' : 'hidden'}>
+          <section class="shortcut-group">
+            <div class="shortcut-group-title">
+              <strong>${icon('download',17)}${esc(t('backupExportTitle'))}</strong>
+              <p class="shortcut-group-desc">${esc(t('backupExportDesc'))}</p>
+            </div>
+            <div><button type="button" class="btn primary compact" id="backup-export">${icon('download',15)}${esc(t('backupExportBtn'))}</button></div>
+          </section>
+          <section class="shortcut-group">
+            <div class="shortcut-group-title">
+              <strong>${icon('upload',17)}${esc(t('backupImportTitle'))}</strong>
+              <p class="shortcut-group-desc">${esc(t('backupImportDesc'))}</p>
+            </div>
+            <div>
+              <button type="button" class="btn secondary compact" id="backup-import">${icon('upload',15)}${esc(t('backupImportBtn'))}</button>
+              <input type="file" id="backup-file" accept=".otbak" hidden>
+            </div>
+          </section>
+          <p class="muted">${esc(t('backupNoKeyNote'))}</p>
+        </div>
       </div>
     </div>`, {
     label: t('saveSettings'), cancel: t('close'), wide:true,
@@ -161,11 +182,17 @@ function aiSettings(initialSection) {
   });
   modal.classList.add('settings-dialog');
   form.elements.key.value = config.key || '';
+  let lastRemote = !local;
   function update() {
     const remote = form.elements.engine.value === 'remote';
     const context = remote && form.elements.useFolderContext.checked;
     const auto = form.elements.autoTag;
     auto.querySelector('[value=remote]').disabled = !remote;
+    if (remote !== lastRemote) {
+      if (remote && auto.value === 'local') auto.value = 'remote';
+      else if (!remote && auto.value === 'remote') auto.value = 'local';
+      lastRemote = remote;
+    }
     if (!remote && auto.value === 'remote') auto.value = 'local';
     const hints = {
       local: t('autoHintLocal') + (remote ? '' : t('autoHintNeedRemote')),
@@ -178,8 +205,73 @@ function aiSettings(initialSection) {
     $('#test-status').textContent = '';
   }
   form.oninput = event => {
-    if (event.target.closest('#settings-section-quick') || event.target.closest('#settings-section-general')) return;
+    if (event.target.closest('#settings-section-quick') || event.target.closest('#settings-section-general') || event.target.closest('#settings-section-backup')) return;
     update();
+  };
+  const exportBtn = $('#backup-export');
+  const importBtn = $('#backup-import');
+  const backupFile = $('#backup-file');
+  exportBtn.onclick = async () => {
+    setBusy(exportBtn, true);
+    try {
+      const { bytes, filename, summary } = await Store.exportBackup();
+      const blob = new Blob([bytes], { type: 'application/octet-stream' });
+      const href = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = href;
+      link.download = filename;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(href), 1000);
+      notify(t('backupExported', summary));
+    } catch (error) { report(error); }
+    finally { setBusy(exportBtn, false); }
+  };
+  importBtn.onclick = () => {
+    backupFile.value = '';
+    backupFile.click();
+  };
+  backupFile.onchange = async () => {
+    const file = backupFile.files?.[0];
+    backupFile.value = '';
+    if (!file) return;
+    setBusy(importBtn, true);
+    try {
+      const { payload, summary } = await Store.parseBackup(file);
+      const exportedTime = summary.exportedAt ? new Date(summary.exportedAt).toLocaleString(I18n.locale()) : '-';
+      show(t('backupConfirmTitle'), `
+        <div class="hint">${esc(t('backupFileMeta', { time: exportedTime, version: summary.appVersion || '-' }))}<br>${esc(t('backupSummaryLine', summary))}</div>
+        <div class="mode-options">
+          <label><input type="radio" name="backupMode" value="merge" checked>${esc(t('backupModeMerge'))}</label>
+          <label><input type="radio" name="backupMode" value="replace">${esc(t('backupModeReplace'))}</label>
+        </div>
+        ${check(t('backupRestoreSettings'), 'restoreSettings', true)}
+        ${summary.bin ? check(t('backupRestoreBin'), 'restoreBin', true) : ''}
+        <p class="muted">${esc(t('backupNoKeyNote'))}</p>`, {
+        label: t('backupApplyBtn'),
+        async submit(values) {
+          const outcome = await Store.importBackup(payload, {
+            mode: values.backupMode,
+            includeSettings: Boolean(values.restoreSettings),
+            includeBin: Boolean(values.restoreBin)
+          });
+          if (outcome.settingsRestored) {
+            state.layout = localStorage.getItem('layout') === 'list' ? 'list' : 'grid';
+            I18n.apply();
+            if (typeof QuickSearch !== 'undefined') {
+              if (QuickSearch.applyI18n) QuickSearch.applyI18n();
+              if (QuickSearch.applyOpacity) Store.quickOpacity().then(QuickSearch.applyOpacity);
+            }
+            if (typeof ShortcutSettings !== 'undefined' && ShortcutSettings.refresh) ShortcutSettings.refresh();
+          }
+          modal.close();
+          await refresh();
+          notify(outcome.unmatched ? t('backupImportedUnmatched', outcome) : t('backupImported', outcome));
+        }
+      });
+    } catch (error) { report(error); }
+    finally { setBusy(importBtn, false); }
   };
   for (const btn of $$('#theme-options button')) {
     btn.onclick = async () => {
@@ -239,9 +331,7 @@ function aiSettings(initialSection) {
   };
   form.elements.endpoint.addEventListener('input', () => {
     form.elements.useFolderContext.checked = false;
-    const reset = form.elements.autoTag.value === 'remote';
-    if (reset) form.elements.autoTag.value = 'local';
-    if (reset || form.elements.key.value) notify(reset ? t('endpointChangedResetAuto') : t('endpointChangedClearKey'));
+    if (form.elements.key.value) notify(t('endpointChangedClearKey'));
     form.elements.key.value = '';
     if (Store.native) form.elements.rememberKey.checked = false;
   });

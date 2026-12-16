@@ -346,6 +346,347 @@ const Store = (() => {
     });
   }
 
+  const backupExtension = '.otbak';
+  const backupMagic = new Uint8Array([0x4f, 0x54, 0x42, 0x41, 0x4b, 0x30, 0x31, 0x00]); // "OTBAK01\0"
+  const maxBackupFileBytes = 20 * 1024 * 1024;
+  const maxBackupDecodedBytes = 50 * 1024 * 1024;
+
+  async function transformBytes(bytes, stream, maxBytes) {
+    const writer = stream.writable.getWriter();
+    const reader = stream.readable.getReader();
+    const writeDone = writer.write(bytes).then(() => writer.close(), () => {});
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (maxBytes && total > maxBytes) {
+          await reader.cancel().catch(() => {});
+          throw new Error(t('backupTooLarge'));
+        }
+        chunks.push(value);
+      }
+      await writeDone;
+    } finally {
+      reader.releaseLock();
+    }
+    const merged = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      merged.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return merged;
+  }
+
+  function gzipBytes(bytes) {
+    return transformBytes(bytes, new CompressionStream('gzip'), 0);
+  }
+
+  function gunzipBytes(bytes) {
+    return transformBytes(bytes, new DecompressionStream('gzip'), maxBackupDecodedBytes);
+  }
+
+  async function encodeBackup(payload) {
+    const raw = new TextEncoder().encode(JSON.stringify(payload));
+    const compressed = await gzipBytes(raw);
+    const out = new Uint8Array(backupMagic.length + compressed.length);
+    out.set(backupMagic, 0);
+    out.set(compressed, backupMagic.length);
+    return out;
+  }
+
+  async function decodeBackup(buffer) {
+    if (!(buffer instanceof ArrayBuffer)) throw new Error(t('backupInvalidFile'));
+    if (buffer.byteLength > maxBackupFileBytes) throw new Error(t('backupTooLarge'));
+    const bytes = new Uint8Array(buffer);
+    if (bytes.length <= backupMagic.length) throw new Error(t('backupInvalidFile'));
+    for (let i = 0; i < backupMagic.length; i++) {
+      if (bytes[i] !== backupMagic[i]) throw new Error(t('backupInvalidFile'));
+    }
+    let payload;
+    try {
+      const inflated = await gunzipBytes(bytes.subarray(backupMagic.length));
+      payload = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(inflated));
+    } catch (error) {
+      if (error?.message === t('backupTooLarge')) throw error;
+      throw new Error(t('backupInvalidFile'));
+    }
+    if (!payload || payload.format !== 'opentag-backup' || payload.schemaVersion !== 1 ||
+        !payload.library || typeof payload.library !== 'object' ||
+        !Array.isArray(payload.library.bookmarks) || !Array.isArray(payload.library.categories) ||
+        !payload.settings || typeof payload.settings !== 'object') {
+      throw new Error(t('backupInvalidFile'));
+    }
+    return payload;
+  }
+
+  function sanitizeBookmarkEntry(entry) {
+    if (!entry || typeof entry !== 'object' || typeof entry.url !== 'string' || !Core.safeUrl(entry.url)) return null;
+    const rawTags = Array.isArray(entry.tags) ? entry.tags : typeof entry.tags === 'string' ? Core.tags(entry.tags) : [];
+    const tags = Core.tags(rawTags).filter(Core.validName);
+    const rawCat = typeof entry.category === 'string' ? entry.category.trim() : '';
+    const category = rawCat && rawCat !== '未分类' && rawCat.toLowerCase() !== 'uncategorized' && Core.validName(rawCat) ? rawCat : '';
+    const note = typeof entry.note === 'string' ? entry.note.trim().slice(0, 500) : '';
+    const openCount = Number.isInteger(entry.openCount) && entry.openCount > 0 ? entry.openCount : 0;
+    const lastOpened = Number.isFinite(entry.lastOpened) && entry.lastOpened > 0 ? Math.round(entry.lastOpened) : 0;
+    return {
+      url: entry.url,
+      title: typeof entry.title === 'string' ? entry.title : '',
+      folder: typeof entry.folder === 'string' ? entry.folder : '',
+      tags,
+      category,
+      note,
+      star: Boolean(entry.star),
+      openCount,
+      lastOpened
+    };
+  }
+
+  function sanitizeCategories(list) {
+    const result = [];
+    const seen = new Set();
+    for (const raw of Array.isArray(list) ? list : []) {
+      if (typeof raw !== 'string') continue;
+      const name = raw.trim();
+      if (!name || name === '未分类' || name.toLowerCase() === 'uncategorized' || !Core.validName(name)) continue;
+      const k = Core.nameKey(name);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      result.push(name);
+    }
+    return result;
+  }
+
+  function sanitizeBinEntry(entry) {
+    const base = sanitizeBookmarkEntry(entry);
+    if (!base) return null;
+    return {
+      ...base,
+      token: typeof entry.token === 'string' && entry.token ? entry.token : crypto.randomUUID(),
+      parentId: typeof entry.parentId === 'string' ? entry.parentId : '',
+      deleted: Number.isFinite(entry.deleted) && entry.deleted > 0 ? Math.round(entry.deleted) : Date.now()
+    };
+  }
+
+  function nonSecretAiSettings(ai) {
+    const src = ai && typeof ai === 'object' ? ai : {};
+    return {
+      remote: Boolean(src.remote),
+      endpoint: typeof src.endpoint === 'string' ? src.endpoint : '',
+      model: typeof src.model === 'string' ? src.model : '',
+      prompt: typeof src.prompt === 'string' ? src.prompt : '',
+      allowNewCategories: src.allowNewCategories !== false,
+      useFolderContext: Boolean(src.useFolderContext),
+      autoTag: ['local', 'remote', 'off'].includes(src.autoTag) ? src.autoTag : 'local'
+    };
+  }
+
+  async function exportBackup() {
+    const [library, ai, curTheme, curLang, curOpacity, curCopyMod] = await Promise.all([
+      load(),
+      settings(),
+      theme(),
+      language(),
+      quickOpacity(),
+      quickCopyModifier()
+    ]);
+    const layout = typeof localStorage !== 'undefined' && localStorage.getItem('layout') === 'list' ? 'list' : 'grid';
+    const bookmarks = [];
+    for (const item of library.items) {
+      if (!item.tags.length && !item.category && !item.note && !item.star && !item.openCount && !item.lastOpened) continue;
+      bookmarks.push({
+        url: item.url,
+        title: item.title,
+        folder: item.folder,
+        tags: [...item.tags],
+        category: item.category || '',
+        note: item.note || '',
+        star: Boolean(item.star),
+        openCount: item.openCount || 0,
+        lastOpened: item.lastOpened || 0
+      });
+    }
+    const bin = library.bin.map(sanitizeBinEntry).filter(Boolean);
+    const categories = [...library.categories];
+    const now = new Date();
+    const payload = {
+      format: 'opentag-backup',
+      schemaVersion: 1,
+      appVersion: version,
+      exportedAt: now.toISOString(),
+      library: { categories, bookmarks, bin },
+      settings: {
+        theme: curTheme,
+        language: curLang,
+        layout,
+        quickOpacity: curOpacity,
+        quickCopyModifier: curCopyMod,
+        ai: nonSecretAiSettings(ai)
+      }
+    };
+    const bytes = await encodeBackup(payload);
+    const pad = n => String(n).padStart(2, '0');
+    const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+    return {
+      bytes,
+      filename: `opentag-backup-${stamp}${backupExtension}`,
+      summary: { bookmarks: bookmarks.length, categories: categories.length, bin: bin.length }
+    };
+  }
+
+  async function parseBackup(file) {
+    if (!file || typeof file.arrayBuffer !== 'function') throw new Error(t('backupInvalidFile'));
+    if (typeof file.size === 'number' && file.size > maxBackupFileBytes) throw new Error(t('backupTooLarge'));
+    const payload = await decodeBackup(await file.arrayBuffer());
+    const bookmarks = payload.library.bookmarks.map(sanitizeBookmarkEntry).filter(Boolean);
+    const categories = sanitizeCategories(payload.library.categories);
+    const bin = Array.isArray(payload.library.bin) ? payload.library.bin.map(sanitizeBinEntry).filter(Boolean) : [];
+    return {
+      payload,
+      summary: {
+        bookmarks: bookmarks.length,
+        categories: categories.length,
+        bin: bin.length,
+        exportedAt: payload.exportedAt || '',
+        appVersion: payload.appVersion || ''
+      }
+    };
+  }
+
+  async function importBackup(payload, { mode = 'merge', includeBin = true, includeSettings = true } = {}) {
+    if (!payload || payload.format !== 'opentag-backup' || payload.schemaVersion !== 1 || !payload.library) {
+      throw new Error(t('backupInvalidFile'));
+    }
+    const entries = payload.library.bookmarks.map(sanitizeBookmarkEntry).filter(Boolean);
+    const importedCategories = sanitizeCategories(payload.library.categories);
+    const importedBin = includeBin && Array.isArray(payload.library.bin)
+      ? payload.library.bin.map(sanitizeBinEntry).filter(Boolean) : [];
+    const exactMap = new Map();
+    const urlMap = new Map();
+    for (const entry of entries) {
+      const exactKey = `${entry.url}\0${entry.title}`;
+      if (!exactMap.has(exactKey)) exactMap.set(exactKey, entry);
+      if (!urlMap.has(entry.url)) urlMap.set(entry.url, entry);
+    }
+
+    const result = await change(async data => {
+      const latest = await load(data);
+      const replaceMode = mode === 'replace';
+      const catByKey = new Map();
+      if (replaceMode) {
+        data.categories = [...importedCategories];
+      }
+      for (const name of data.categories) catByKey.set(Core.nameKey(name), name);
+      if (!replaceMode) {
+        for (const name of importedCategories) {
+          const k = Core.nameKey(name);
+          if (!catByKey.has(k)) {
+            data.categories.push(name);
+            catByKey.set(k, name);
+          }
+        }
+      }
+
+      const ensureCategory = raw => {
+        if (!raw) return '';
+        const k = Core.nameKey(raw);
+        if (!catByKey.has(k)) {
+          data.categories.push(raw);
+          catByKey.set(k, raw);
+        }
+        return catByKey.get(k);
+      };
+
+      let matched = 0;
+      const matchedUrls = new Set();
+      for (const item of latest.items) {
+        const entry = exactMap.get(`${item.url}\0${item.title}`) || urlMap.get(item.url);
+        if (!entry) {
+          if (replaceMode && item.category) ensureCategory(item.category);
+          continue;
+        }
+        matched++;
+        matchedUrls.add(entry.url);
+        if (replaceMode) {
+          const cat = ensureCategory(entry.category);
+          patch(data, item.id, {
+            tags: [...entry.tags],
+            category: cat,
+            note: entry.note,
+            star: entry.star,
+            openCount: entry.openCount,
+            lastOpened: entry.lastOpened
+          });
+        } else {
+          const cat = item.category ? ensureCategory(item.category) : ensureCategory(entry.category);
+          patch(data, item.id, {
+            tags: Core.mergeTags(item.tags, entry.tags),
+            category: cat,
+            note: item.note || entry.note,
+            star: Boolean(item.star || entry.star),
+            openCount: Math.max(item.openCount || 0, entry.openCount || 0),
+            lastOpened: Math.max(item.lastOpened || 0, entry.lastOpened || 0)
+          });
+        }
+      }
+
+      if (includeBin && Array.isArray(payload.library.bin)) {
+        if (replaceMode) {
+          data.bin = importedBin;
+        } else {
+          const seenTokens = new Set(data.bin.map(r => r.token));
+          const seenUrlTime = new Set(data.bin.map(r => `${r.url}\0${r.deleted}`));
+          for (const entry of importedBin) {
+            if (seenTokens.has(entry.token) || seenUrlTime.has(`${entry.url}\0${entry.deleted}`)) continue;
+            seenTokens.add(entry.token);
+            seenUrlTime.add(`${entry.url}\0${entry.deleted}`);
+            data.bin.push(entry);
+          }
+        }
+      }
+
+      const uniqueBackupUrls = new Set(entries.map(e => e.url));
+      let unmatched = 0;
+      for (const u of uniqueBackupUrls) {
+        if (!matchedUrls.has(u)) unmatched++;
+      }
+      return { matched, unmatched, totalBackup: entries.length };
+    });
+
+    if (includeSettings && payload.settings && typeof payload.settings === 'object') {
+      const s = payload.settings;
+      if (['auto', 'light', 'dark'].includes(s.theme)) await theme(s.theme);
+      if (['auto', 'zh', 'en'].includes(s.language)) await language(s.language);
+      if (Number.isFinite(Number(s.quickOpacity))) await quickOpacity(s.quickOpacity);
+      if (typeof s.quickCopyModifier === 'string' && Object.hasOwn(copyModifiers, s.quickCopyModifier)) {
+        await quickCopyModifier(s.quickCopyModifier);
+      }
+      if ((s.layout === 'grid' || s.layout === 'list') && typeof localStorage !== 'undefined') {
+        localStorage.setItem('layout', s.layout);
+      }
+      if (s.ai && typeof s.ai === 'object') {
+        const nextAi = nonSecretAiSettings(s.ai);
+        const currentAi = await settings();
+        const sameEndpoint = Boolean(nextAi.remote && currentAi?.endpoint && currentAi.endpoint === nextAi.endpoint && currentAi.key);
+        const toSave = {
+          ...nextAi,
+          key: sameEndpoint ? currentAi.key : '',
+          rememberKey: sameEndpoint ? !currentAi.sessionKeyId : false
+        };
+        if (toSave.autoTag === 'remote') {
+          if (sameEndpoint && currentAi?.autoApproved) toSave.autoApproved = currentAi.autoApproved;
+          else toSave.autoTag = 'local';
+        }
+        await settings(toSave);
+      }
+    }
+
+    return { ...result, settingsRestored: includeSettings };
+  }
+
   function watch(refresh) {
     if (native) {
       const api = chrome.bookmarks;
@@ -354,8 +695,9 @@ const Store = (() => {
     } else window.addEventListener('storage', refresh);
   }
 
-  const version = (native && chrome.runtime.getManifest?.().version) || '0.0.4.11';
+  const version = (native && chrome.runtime.getManifest?.().version) || '0.0.4.13';
 
   return { native, version, load, snapshot, change, patch, recordOpen, edit, remove, restore, settings, aiConsents, grantAiConsent, clearAiConsents,
-    quickCopyModifier, copyModifiers, copyModifierNames, defaultCopyModifier, quickOpacity, defaultQuickOpacity, language, theme, themePref: () => themePref, resolveTheme, applyTheme, watch };
+    quickCopyModifier, copyModifiers, copyModifierNames, defaultCopyModifier, quickOpacity, defaultQuickOpacity, language, theme, themePref: () => themePref, resolveTheme, applyTheme,
+    exportBackup, parseBackup, importBackup, backupExtension, watch };
 })();

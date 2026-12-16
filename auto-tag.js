@@ -7,7 +7,7 @@
 
   function engine(settings) {
     if (settings?.autoTag === 'off') return '';
-    if (settings?.autoTag === 'remote') {
+    if (settings?.autoTag === 'remote' || (!settings?.autoTag && settings?.remote)) {
       if (!settings.remote || !settings.autoApproved || settings.keyUnavailable) return '';
       return settings.autoApproved;
     }
