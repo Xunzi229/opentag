@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "default_locale": "zh_CN",
   "name": "__MSG_extensionName__",
-  "version": "0.0.5",
+  "version": "0.0.5.5",
   "description": "__MSG_description__",
   "permissions": ["bookmarks", "storage", "favicon", "alarms", "activeTab", "scripting"],
   "web_accessible_resources": [
@@ -12,6 +12,7 @@
   "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
   "icons": {"16": "assets/16.png", "48": "assets/48.png", "128": "assets/128.png"},
   "action": {"default_title": "打开 OpenTag"},
+  "omnibox": {"keyword": "ot"},
   "commands": {
     "quick-search": {
       "suggested_key": {"default": "Ctrl+Shift+F", "mac": "MacCtrl+Shift+F"},

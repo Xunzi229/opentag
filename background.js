@@ -1,5 +1,5 @@
 chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
-importScripts('i18n.js', 'core.js', 'store.js', 'ai.js', 'auto-tag.js', 'quick-overlay.js');
+importScripts('i18n.js', 'assets/pinyin-pro.js', 'core.js', 'store.js', 'ai.js', 'auto-tag.js', 'quick-overlay.js');
 Store.language().catch(() => {});
 chrome.storage.onChanged.addListener(changes => {
   if (changes.language?.newValue) I18n.set(changes.language.newValue);
@@ -52,13 +52,31 @@ chrome.commands.onCommand.addListener(async (command, tab) => {
   await openQuickSearch(active);
 });
 
-async function openBookmark({id, url, windowId}) {
+async function quickTabs(incognito, windowId) {
+  const {tabScope} = await Store.quickOptions();
+  if (tabScope === 'off' || !await chrome.permissions.contains({permissions:['tabs']})) return [];
+  const query = {url:['http://*/*', 'https://*/*']};
+  if (tabScope === 'current') query.windowId = windowId;
+  const tabs = await chrome.tabs.query(query);
+  return tabs.filter(tab => tab.incognito === incognito);
+}
+
+async function openBookmark({id, url}, {windowId, incognito, disposition}) {
   const [node] = await chrome.bookmarks.get(id);
   if (node?.url !== url || !Core.safeUrl(url)) return false;
-  const target = { url, active:true };
-  if (Number.isInteger(windowId)) target.windowId = windowId;
-  await chrome.tabs.create(target);
-  await Store.recordOpen(id).catch(() => console.warn('未能保存书签打开记录'));
+  const matches = disposition ? [] : (await quickTabs(incognito, windowId)).filter(tab => tab.url === url);
+  const existing = matches.find(tab => tab.windowId === windowId) || matches[0];
+  if (existing) {
+    await chrome.tabs.update(existing.id, {active:true});
+    await chrome.windows.update(existing.windowId, {focused:true});
+  } else if (disposition === 'currentTab') {
+    await chrome.tabs.update({url});
+  } else {
+    const target = {url, active:disposition !== 'newBackgroundTab'};
+    if (Number.isInteger(windowId)) target.windowId = windowId;
+    await chrome.tabs.create(target);
+  }
+  await Store.recordOpen(id).catch(() => console.warn(t('openRecordFailed')));
   return true;
 }
 
@@ -71,7 +89,55 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     respond(allowed);
     return;
   }
+  const incognito = sender.tab?.incognito ?? false;
+  const windowId = sender.tab?.windowId;
+  if (message?.type === 'quick-open-urls') {
+    quickTabs(incognito, windowId).then(tabs => respond(tabs.map(tab => tab.url)), () => respond([]));
+    return true;
+  }
   if (message?.type !== 'open-bookmark') return;
-  openBookmark({...message, windowId:message.windowId ?? sender.tab?.windowId}).then(respond, () => respond(false));
+  const disposition = message.forceNew ? 'newForegroundTab' : undefined;
+  openBookmark(message, {windowId, incognito, disposition}).then(respond, () => respond(false));
   return true;
+});
+
+let omniboxItems;
+
+async function omniboxResults(query) {
+  if (!query.trim()) return [];
+  omniboxItems ||= Store.load().then(({items}) => items.filter(item => Core.safeUrl(item.url)));
+  const items = await omniboxItems;
+  const exact = items.find(item => item.url === query);
+  return exact ? [exact] : Core.search(items, {query, filters:[], sort:'quick'});
+}
+
+function omniboxDescription(item) {
+  const entities = {'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&apos;'};
+  const escape = text => text.replace(/[&<>"']/g, char => entities[char]);
+  return `${escape(item.title || item.host)} <dim>·</dim> <url>${escape(item.url)}</url>`;
+}
+
+async function suggestBookmarks(text, suggest) {
+  const {omnibox} = await Store.quickOptions();
+  const results = omnibox === 'off' ? [] : await omniboxResults(text).catch(() => []);
+  const hint = omnibox === 'off' ? 'omniboxDisabled' : text.trim() ? 'quickNoMatch' : 'quickInputPlaceholder';
+  const description = results.length ? omniboxDescription(results[0]) : t(hint);
+  chrome.omnibox.setDefaultSuggestion({description});
+  suggest?.(results.slice(1, 6).map(item => ({content:item.url, description:omniboxDescription(item)})));
+}
+
+chrome.omnibox.onInputStarted.addListener(() => suggestBookmarks(''));
+chrome.omnibox.onInputChanged.addListener(suggestBookmarks);
+chrome.omnibox.onInputCancelled.addListener(() => { omniboxItems = null; });
+chrome.omnibox.onInputEntered.addListener(async (text, disposition) => {
+  try {
+    const {omnibox} = await Store.quickOptions();
+    if (omnibox === 'off') return;
+    const [item] = await omniboxResults(text);
+    if (item) await openBookmark(item, {disposition:disposition === 'currentTab' ? omnibox : disposition});
+  } catch {
+    console.warn(t('quickOpenFailed'));
+  } finally {
+    omniboxItems = null;
+  }
 });

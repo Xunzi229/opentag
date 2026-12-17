@@ -170,10 +170,11 @@ function renderTools() {
   $('#all').disabled = !visible.length;
   $('#all').title = t('selectAllTitle', { count: visible.length });
   $('.select-all span').textContent = count ? t('selectedCount', { count }) : t('selectAll');
+  const markdown = visible.length ? action('markdown',t('exportMarkdown'),'download','tool') : '';
   if (count) {
-    $('#tools').innerHTML = action('ai',t('tag'),'sparkles','tool accent') + action('batch',t('batchEdit'),'pencil','tool') + action('delete',t('delete'),'trash-2','tool danger') + action('cancel',t('cancelSelect'),'','tool');
+    $('#tools').innerHTML = action('ai',t('tag'),'sparkles','tool accent') + action('batch',t('batchEdit'),'pencil','tool') + markdown + action('delete',t('delete'),'trash-2','tool danger') + action('cancel',t('cancelSelect'),'','tool');
   } else {
-    $('#tools').innerHTML = (state.page === 'duplicates' ? action('redundant',t('keepOneSelectRest'),'','tool accent') : '') +
+    $('#tools').innerHTML = markdown + (state.page === 'duplicates' ? action('redundant',t('keepOneSelectRest'),'','tool accent') : '') +
       (domainGroups ? `<button class="tool" data-action="domainOrder" title="${esc(domainsByName ? t('domainOrderByCountTitle') : t('domainOrderByNameTitle'))}">${icon('arrow-down-wide-narrow',17)}${esc(domainsByName ? t('domainAZ') : t('domainByCount'))}</button>` : '') +
       `<button class="tool ${state.folderRules.size ? 'accent' : ''}" data-action="location">${icon('folder',16)}${esc(t('bookmarkLocation'))}${icon('chevron-down',14)}</button>
        <button class="tool" data-action="filter">${icon('sliders-horizontal',16)}${esc(t('tagFilter'))}${icon('chevron-down',14)}</button>
@@ -397,4 +398,9 @@ Store.watch(() => {
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(() => refresh().catch(report), 200);
 });
-refresh().catch(report);
+refresh().then(async () => {
+  const source = new URLSearchParams(location.search).get('bookmarkTab');
+  if (!Store.native || !source) return;
+  history.replaceState(null,'',location.pathname);
+  await bookmarkPage(await chrome.tabs.get(Number(source)));
+}).catch(report);

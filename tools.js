@@ -1,14 +1,16 @@
-async function confirmAI(settings, purpose, signal, count) {
+async function confirmAI(settings, purpose, signal, count, excerpt) {
   const target = purpose === 'models' ? AI.apiUrl(settings, 'models') : AI.endpoint(settings);
   const domain = `${target.protocol}//${target.hostname.toLowerCase()}`;
-  const consented = await Store.aiConsents();
-  if (consented.includes(domain) && await AI.hasAccess(target)) return !signal.aborted;
+  const once = purpose === 'audit' || purpose === 'capture';
+  if (!once && (await Store.aiConsents()).includes(domain) && await AI.hasAccess(target)) return !signal.aborted;
   if (signal.aborted) return false;
   const fields = t('consentFieldsBase') + (settings.useFolderContext ? t('consentFieldsFolder') : '');
   const notices = {
     models: t('noticeModels'),
     test: t('noticeTest'),
     manual: t('noticeManual', { count, fields }),
+    capture: t('noticeCapture', { fields }),
+    audit: t('noticeAudit', { count }),
     auto: t('noticeAuto', { fields })
   };
   const dialog = document.createElement('dialog');
@@ -17,8 +19,9 @@ async function confirmAI(settings, purpose, signal, count) {
     <h2 id="consent-heading">${esc(purpose === 'auto' ? t('confirmAutoTitle') : t('confirmSendTitle'))}</h2>
     <div class="hint">${esc(t('recipient'))}<strong>${esc(domain)}</strong></div>
     <p>${esc(notices[purpose])}</p>
+    ${excerpt ? `<p class="hint">${esc(excerpt)}</p>` : ''}
     <p class="muted">${settings.key ? esc(t('consentKeyNote')) : ''}${esc(t('consentDataNote'))}<a class="accent" href="docs/privacy.html" target="_blank" rel="noopener noreferrer">${esc(t('privacyPolicyShort'))}</a></p>
-    <p class="muted">${esc(t('consentOnceDomain'))}</p>
+    <p class="muted">${esc(t(once ? 'consentSingleUse' : 'consentOnceDomain'))}</p>
     </div><div class="modal-foot"><button class="btn secondary" autofocus>${esc(t('cancel'))}</button>
     <button class="btn primary" value="allow">${esc(purpose === 'auto' ? t('agreeAndEnable') : t('agreeAndSend'))}</button></div></form>`;
   document.body.append(dialog);
@@ -32,7 +35,7 @@ async function confirmAI(settings, purpose, signal, count) {
       };
       dialog.showModal();
     });
-    if (approved) await Store.grantAiConsent(domain);
+    if (approved && !once) await Store.grantAiConsent(domain);
     return approved && !signal.aborted;
   } finally {
     signal.removeEventListener('abort', cancel);
@@ -113,6 +116,8 @@ function aiSettings(initialSection) {
             <div class="inline">${action('test',t('testConnection'),'link-2')}<span id="test-status" class="muted"></span></div>
           </div>
           <p class="hint" id="privacy"></p>
+          ${Store.native ? `<div>${check(t('capturePageLabel'),'capturePage',config.capturePage !== false)}
+            <p class="muted">${esc(t('capturePageHelp'))}</p></div>` : ''}
           <a class="muted accent" href="docs/privacy.html" target="_blank" rel="noopener noreferrer">${esc(t('privacyPolicyLink'))}</a>
           </div>
           <div id="prompt-options" class="stack" hidden>
@@ -482,6 +487,7 @@ function readSettings(values) {
   const remote = values.engine === 'remote';
   return { remote, endpoint:values.endpoint.trim(), model:values.model.trim(), key:remote ? values.key.trim() : '',
     rememberKey:!!values.rememberKey,
+    capturePage:!!values.capturePage,
     autoTag:values.autoTag === 'off' ? 'off' : remote && values.autoTag === 'remote' ? 'remote' : 'local',
     prompt:AI.isDefaultPrompt(values.prompt) ? '' : values.prompt.trim(), allowNewCategories:!!values.allowNewCategories,
     useFolderContext:remote && !!values.useFolderContext };
@@ -559,6 +565,7 @@ async function runTagging(items, settings, options) {
   const names = new Set(existing);
   const preferredTag = Core.tagSpelling(library.items);
   const context = settings.useFolderContext ? AI.folderContext(items) : null;
+  const localIndex = settings.remote ? null : Core.learningIndex(library.items);
   const size = settings.remote ? 8 : 100;
   let warning = '';
   for (let offset = 0; offset < items.length; offset += size) {
@@ -567,7 +574,7 @@ async function runTagging(items, settings, options) {
     $('#progress').textContent = t('progressText', { done: offset, total: items.length });
     $('progress').value = offset / items.length;
     try {
-      const answers = settings.remote ? await AI.suggest(settings,batch,[...names],signal,context) : batch.map(item => Core.localSuggestion(item,existing));
+      const answers = settings.remote ? await AI.suggest(settings,batch,[...names],signal,context) : batch.map(item => Core.localSuggestion(item,existing,localIndex));
       batch.forEach((item, index) => {
         const answer = answers[index];
         const category = (options.keepCategory && item.category) || answer.category || item.category;
@@ -710,7 +717,7 @@ async function manageTabs() {
     button.onclick = event => {
       event.stopPropagation();
       const tab = tabs.find(entry => entry.id === Number(button.dataset.value));
-      editBookmark(null, tab);
+      bookmarkPage(tab).catch(report);
     };
   });
   const boxes = $$('[name=tabs]');

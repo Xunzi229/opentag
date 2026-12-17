@@ -51,7 +51,56 @@ async function done(message, clear = false) {
   notify(message);
 }
 
-function editBookmark(item, source = item) {
+// 在用户选择的网页中执行，不能引用扩展页面的变量。
+function readPageContext(url) {
+  if (location.href !== url) return;
+  function clean(text) {
+    return text.replace(/(?:(?:[a-z][\w+.-]*:)?\/\/|www\.)[^\s，。；！？、]+/gi, address => {
+      try { return new URL(/^www\./i.test(address) ? 'https://' + address : address, location.href).hostname; }
+      catch { return ''; }
+    }).replace(/\s+/g, ' ').trim().slice(0,400);
+  }
+  function visibleText(root, range) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let text = '';
+    for (let node = root; node && text.length < 400; node = walker.nextNode()) {
+      if (node.nodeType !== Node.TEXT_NODE || (range && !range.intersectsNode(node))) continue;
+      const parent = node.parentElement;
+      if (parent.isContentEditable || parent.closest('script,style,noscript,textarea,select,[hidden],[aria-hidden=true]') ||
+          !parent.checkVisibility({checkOpacity:true, checkVisibilityCSS:true})) continue;
+      const start = node === range?.startContainer ? range.startOffset : 0;
+      const end = node === range?.endContainer ? range.endOffset : node.length;
+      text += node.data.slice(start, Math.min(end, start + 400 - text.length));
+    }
+    return clean(text);
+  }
+  const selection = window.getSelection();
+  const range = selection?.rangeCount && !selection.isCollapsed && selection.getRangeAt(0);
+  const quote = range ? visibleText(range.commonAncestorContainer,range) : '';
+  let heading = '';
+  for (const node of document.querySelectorAll('h1')) {
+    heading = visibleText(node);
+    if (heading) break;
+  }
+  const description = clean(document.querySelector('meta[name="description" i]')?.content || '');
+  const og = clean(document.querySelector('meta[property="og:description" i]')?.content || '');
+  const excerpt = [...new Set([quote,heading,description,og].filter(Boolean))].join(' · ').slice(0,400);
+  return {excerpt, note:quote || description || og || heading};
+}
+
+async function bookmarkPage(tab) {
+  if (!Core.safeUrl(tab.url)) throw new Error(t('pageUnavailable'));
+  let context;
+  if (config.capturePage !== false) {
+    const [injection] = await chrome.scripting.executeScript({
+      target:{tabId:tab.id}, func:readPageContext, args:[tab.url]
+    }).catch(() => []);
+    context = injection?.result;
+  }
+  editBookmark(null,tab,context);
+}
+
+function editBookmark(item, source = item, context) {
   const initial = state.page.startsWith('cat:') ? state.page.slice(4) : '';
   const locked = item?.readOnly ? 'disabled' : '';
   const folderList = library.folders.map(folder => option(folder.id,folder.path,item?.parentId)).join('');
@@ -62,7 +111,12 @@ function editBookmark(item, source = item) {
     <label>${esc(t('browserFolder'))}<select class="field" required name="parentId" ${locked}>${folderList}</select></label>
     <label>${esc(t('category'))}${categories(item?.category ?? initial)}</label>
     ${input(t('tags'),'tags',(item?.tags || state.filters).join(I18n.isEn() ? ', ' : '，'),`placeholder="${esc(t('tagsPlaceholder'))}"`)}
-    <label>${esc(t('note'))}<textarea rows="2" class="field" name="note" placeholder="${esc(t('notePlaceholder'))}">${esc(item?.note)}</textarea></label>
+    <label>${esc(t('note'))}<textarea rows="2" class="field" name="note" placeholder="${esc(t('notePlaceholder'))}">${esc(item?.note || context?.note)}</textarea></label>
+    ${context?.excerpt ? `<div class="hint">
+      <details><summary>${esc(t('capturedPage'))}</summary>${esc(context.excerpt)}</details>
+      <div class="inline"><button class="tool accent" type="button" id="page-local">${esc(t('pageLocalTags'))}</button>
+      ${config.remote ? `<button class="tool accent" type="button" id="page-ai">${icon('sparkles',15)}${esc(t('pageAiTags'))}</button>` : ''}</div>
+    </div>` : !item && source && config.capturePage !== false && !context ? `<p class="muted">${esc(t('captureUnavailable'))}</p>` : ''}
     ${check(t('markStar'),'star',item?.star)}`, {
     label: item ? t('saveChanges') : t('addBookmark'),
     async submit(values) {
@@ -78,7 +132,61 @@ function editBookmark(item, source = item) {
       await done(item ? t('bookmarkUpdated') : automatic ? t('bookmarkAddedAuto') : t('bookmarkAdded'), !item);
     }
   });
+  if (context?.excerpt) bindPageSuggestions(form,source.url,context.excerpt,controller.signal);
   if (!locked) form.elements.url.focus();
+}
+
+function bindPageSuggestions(form, url, excerpt, signal) {
+  const fields = form.elements;
+  const buttons = form.querySelectorAll('#page-local, #page-ai');
+  for (const button of buttons) button.onclick = async () => {
+    if (fields.url.value.trim() !== url) return report(new Error(t('captureUrlChanged')));
+    const parentId = fields.parentId.value;
+    const page = {title:fields.title.value, host:Core.host(url), parentId, excerpt,
+      folder:fields.parentId.selectedOptions[0].textContent};
+    const settings = {...config, allowNewCategories:false, usePageContext:true};
+    const save = form.querySelector('[type=submit]');
+    $('#error').textContent = '';
+    save.disabled = true;
+    for (const entry of buttons) entry.disabled = true;
+    try {
+      let answer;
+      if (button.id === 'page-ai') {
+        if (!await confirmAI(settings,'capture',signal,1,excerpt)) return;
+        [answer] = await AI.suggest(settings,[page],library.categories,signal);
+      } else {
+        answer = Core.localSuggestion(page,library.categories,Core.learningIndex(library.items));
+      }
+      if (signal.aborted) return;
+      const tags = Core.mergeTags(Core.tags(fields.tags.value),answer.tags.map(Core.tagSpelling(library.items)));
+      fields.tags.value = tags.join(I18n.isEn() ? ', ' : '，');
+      fields.category.value ||= answer.category;
+      fields.note.value ||= answer.note || '';
+    } catch (error) {
+      if (!signal.aborted) report(error);
+    } finally {
+      save.disabled = false;
+      for (const entry of buttons) entry.disabled = false;
+    }
+  };
+}
+
+function exportMarkdown() {
+  const items = selected.size ? selectedItems() : visible;
+  const scope = t(selected.size ? 'scopeSelected' : 'scopeCurrent', { count: items.length });
+  const markdown = Core.markdown(items);
+  show(t('exportMarkdown'), `<label>${esc(scope)}<textarea id="markdown-preview" class="field" rows="12" readonly spellcheck="false">${esc(markdown)}</textarea></label>`, {
+    wide: true, label: t('downloadMarkdown'),
+    extra: action('copyMarkdown',t('copyMarkdown'),'copy') + '<span class="grow"></span>',
+    submit() {
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }));
+      link.download = 'OpenTag.md';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      modal.close();
+    }
+  });
 }
 
 function batchEdit() {
@@ -293,7 +401,9 @@ function manager(kind = 'tag') {
   const list = folder ? library.categories.map(name => [name, groups['cat:' + name].length]) : labelCounts(library.items);
   const form = show(t('tagCategoryManager'), `
     <div class="segments">${action('manage',t('tags'),'',folder ? '' : 'active','tag')}${action('manage',t('category'),'',folder ? 'active' : '','category')}</div>
-    ${folder ? action('category',t('newCategory'),'plus') : `<input class="field" name="query" placeholder="${esc(t('findTagPlaceholder'))}">`}
+    ${folder ? action('category',t('newCategory'),'plus') : `<div class="inline">
+      <input class="field grow" name="query" placeholder="${esc(t('findTagPlaceholder'))}">
+      ${action('auditTags',t('auditTags'),'tags','btn secondary compact')}</div>`}
     <div>${list.map(([name,count]) => `<div class="row" data-name="${esc(name)}">${icon(folder ? 'folder' : 'tag',16)}
       <button type="button" class="grow" data-action="locate" data-value="${esc(name)}"><span class="truncate">${esc(folder ? I18n.cat(name) : name)}</span><span class="count">${count}</span></button>
       ${small('rename',t('rename'),'pencil',name)}${small('discard',t('delete'),'trash-2',name)}</div>`).join('') || `<p class="muted">${esc(t('noContent'))}</p>`}</div>`);
@@ -340,6 +450,12 @@ function changeLabel(kind, previous = '', remove = false) {
 Object.assign(actions, {
   close: () => modal.close(),
   add: () => editBookmark(), edit: (value, button, item) => editBookmark(item),
+  markdown: exportMarkdown,
+  async copyMarkdown() {
+    await navigator.clipboard.writeText($('#markdown-preview').value);
+    modal.close();
+    notify(t('markdownCopied'));
+  },
   batch: batchEdit, delete: (value, button, item) => deleteBookmarks(value ? [item] : selectedItems()),
   bin: recycleBin,
   purge() {

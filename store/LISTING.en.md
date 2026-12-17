@@ -17,12 +17,13 @@ OpenTag is a local-first bookmark manager for Chrome and Edge. Instead of forcin
 • Ranked by recency and usage frequency; press Enter to open, or hold ⌘ / Ctrl + Enter (or click) to copy the full URL directly
 
 🏷️ Effortless Indexing & Smart Tagging
-• Offline local rules work out of the box to auto-tag and categorize new bookmarks with zero setup
+• Offline tagging learns common tags and categories from domains, folders and title keywords in your library. Built-in rules work even with few examples
 • Optional AI tagging via any OpenAI Chat Completions-compatible endpoint—extracts specific tags, search terms (aliases, acronyms, use cases), and summaries
-• Manual tagging always previews before saving; background auto-tagging is opt-in, with one-time consent per domain
+• Review manual suggestions before saving. Background tagging is optional. OpenTag remembers domain consent for routine model requests
 
 🧹 Long-Term Bookmark Governance
 • Dedicated Untagged queue with multi-folder and tag filters, bulk editing, and tag/category renaming & merging
+• Find similar tags and tags used only once. Optional AI review suggests synonyms and abbreviations. Check how many bookmarks a merge affects before applying it
 • Group bookmarks by domain to audit your library at a glance; Duplicate Finder ignores common tracking parameters and selects redundant copies in one click
 • Local Recycle Bin keeps bookmarks removed via OpenTag recoverable at any time
 • Optional Tab Manager to search, bookmark, or close duplicate tabs in the current window
@@ -30,6 +31,7 @@ OpenTag is a local-first bookmark manager for Chrome and Edge. Instead of forcin
 🔒 Local-First Privacy & Bilingual UI
 • Works alongside native browser bookmarks without altering your existing folder structure; tags, notes, and Recycle Bin stay stored locally
 • Full English and Simplified Chinese UI with language-aware tagging prompts, switchable anytime in Settings → General
-• No tracking or OpenTag servers. Data is only sent to an AI endpoint you explicitly configure and authorize
+• When you bookmark a page using OpenTag, it can read up to 400 characters from the page description, heading and selected text locally if it has access. You can turn this off in settings. Background tagging never reads page content
+• Only your configured and authorized AI service receives tagging data. OpenTag asks separately each time you send a page excerpt or run an AI tag review. Reviews share only tag names and usage counts
 
 Notes: Shortcuts can be customized in your browser. Back up your bookmarks before bulk edits, as edits and deletions modify real browser bookmarks. Tags, notes, and Recycle Bin data stay local to this browser profile and are removed on uninstall. New API keys are session-only by default.

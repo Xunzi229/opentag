@@ -78,6 +78,24 @@ const Core = (() => {
     return [...groups.values()].filter(group => group.length > 1);
   }
 
+  function markdown(items) {
+    const escape = text => text.trim().replace(/\s+/g,' ').replace(/[\\[\]`*_~|<>&]/g,'\\$&');
+    return items.map(item => {
+      const lines = [];
+      if (safeUrl(item.url)) {
+        const title = escape(item.title || item.host || item.url);
+        const url = item.url.replace(/[\\()]/g,'\\$&').replace(/[\s<>]/g,encodeURIComponent).replace(/&(?=#?\w+;)/g,'&amp;');
+        lines.push(`- [${title}](${url})`);
+      } else {
+        lines.push(`- ${[item.title, item.url].filter(Boolean).map(escape).join(' · ')}`);
+      }
+      if (item.category) lines.push(`  - **${t('category')}** ${escape(I18n.cat(item.category))}`);
+      if (item.tags.length) lines.push(`  - **${t('tags')}** ${item.tags.map(escape).join(', ')}`);
+      if (item.note) lines.push(`  - **${t('note')}** ${escape(item.note)}`);
+      return lines.join('\n');
+    }).join('\n') + '\n';
+  }
+
   const readings = new Map();
 
   function reading(text) {
@@ -187,11 +205,69 @@ const Core = (() => {
     return found.sort(sorts[sort]);
   }
 
-  function localSuggestion(item, names) {
-    const text = `${item.title} ${item.host}`;
+  function learningIndex(items) {
+    const groups = new Map(), samples = new Map(), labels = new Map();
+    const words = new Intl.Segmenter('zh', {granularity:'word'});
+    function features(item) {
+      const keys = new Map();
+      if (item.host) keys.set('host:' + item.host, 2);
+      if (item.parentId || item.folder) keys.set('folder:' + (item.parentId || item.folder), 1);
+      for (const {segment, isWordLike} of words.segment(nameKey(item.title + ' ' + (item.excerpt || '')))) {
+        if (!isWordLike || segment.length < 2 || /^\d+$/.test(segment)) continue;
+        const key = 'word:' + segment;
+        keys.set(key, (keys.get(key) || 0) + 1);
+      }
+      return keys;
+    }
+    function label(name, category = false) {
+      const key = (category ? 'category:' : 'tag:') + nameKey(name);
+      if (!labels.has(key)) labels.set(key, {name, category});
+      return labels.get(key);
+    }
+    for (const item of items) {
+      if (item.autoTagged || (!item.tags.length && !item.category)) continue;
+      const keys = features(item);
+      const values = new Set(item.tags.map(tag => label(tag)));
+      if (item.category) values.add(label(item.category,true));
+      samples.set(item.id, {keys, values});
+      for (const key of keys.keys()) {
+        if (!groups.has(key)) groups.set(key, {total:0, counts:new Map()});
+        const group = groups.get(key);
+        group.total++;
+        for (const value of values) group.counts.set(value, (group.counts.get(value) || 0) + 1);
+      }
+    }
+    // 扣除待预测书签自身后仍需至少两条且过半支持，预先剔除不可能达标的候选。
+    for (const {total, counts} of groups.values()) {
+      for (const [value,count] of counts) if (count < 2 || count * 2 < total) counts.delete(value);
+    }
+    return item => {
+      const own = samples.get(item.id);
+      const scores = new Map();
+      for (const [key, frequency] of features(item)) {
+        const group = groups.get(key);
+        if (!group?.counts.size) continue;
+        const included = own?.keys.has(key);
+        const total = group.total - (included ? 1 : 0);
+        const weight = key.startsWith('word:') ? (1 + Math.log(frequency)) * Math.log1p(samples.size / group.total) : frequency;
+        for (const [value,count] of group.counts) {
+          const support = count - (included && own.values.has(value) ? 1 : 0);
+          if (support < 2 || support * 2 <= total) continue;
+          scores.set(value,(scores.get(value) || 0) + weight * support / total);
+        }
+      }
+      const ranked = [...scores.keys()].sort((a,b) => scores.get(b) - scores.get(a));
+      return {category:ranked.find(value => value.category)?.name, tags:ranked.filter(value => !value.category).slice(0,3).map(value => value.name)};
+    };
+  }
+
+  function localSuggestion(item, names, index) {
+    const learned = index?.(item);
+    const text = `${item.title} ${item.host} ${item.excerpt || ''}`;
     const folder = item.folder || '';
     const match = rules.find(([, pattern]) => pattern.test(text)) || rules.find(([, pattern]) => pattern.test(folder));
-    const category = names.find(name => text.includes(name)) || (match && names.includes(categories[match[0]]) ? categories[match[0]] : names.find(name => folder.includes(name)) || '');
+    const category = names.find(name => text.includes(name)) || (names.includes(learned?.category) && learned.category) ||
+      (match && names.includes(categories[match[0]]) ? categories[match[0]] : names.find(name => folder.includes(name)) || '');
     const parts = item.title.split(/\s+[-–—·]\s+|[|｜:：/·,，、;；()（）【】]/).map(part => part.trim());
     const specific = [];
     for (const part of parts) {
@@ -207,9 +283,9 @@ const Core = (() => {
     const site = item.host.split('.')[0];
     const includeSite = !specific.length || (!/^(www|app|developer|docs|login|console|portal)$/i.test(site) && !specific.some(term => nameKey(term).replace(/\s/g,'') === site));
     const ruleTag = match ? (typeof I18n !== 'undefined' && I18n.isEn() ? match[3] : match[2]) : '';
-    const labels = mergeTags([], [...specific, ...tags([ruleTag, includeSite && site])]);
+    const labels = mergeTags([], [...(learned?.tags || []), ...specific, ...tags([ruleTag, includeSite && site])]);
     return {category, tags: labels};
   }
 
-  return { categories, host, safeUrl, tags, nameKey, validName, mergeTags, labelCounts, tagSpelling, duplicates, textMatcher, folderMatcher, inSelectedTree, previewTags, search, localSuggestion };
+  return { categories, host, safeUrl, tags, nameKey, validName, mergeTags, labelCounts, tagSpelling, duplicates, markdown, textMatcher, folderMatcher, inSelectedTree, previewTags, search, learningIndex, localSuggestion };
 })();

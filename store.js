@@ -56,7 +56,12 @@ const Store = (() => {
   }
 
   function patch(data, id, values) {
-    data.meta[id] = { ...data.meta[id], ...values };
+    const previous = data.meta[id];
+    if (previous?.autoTagged && (
+      (values.tags && JSON.stringify(values.tags) !== JSON.stringify(previous.tags)) ||
+      ('category' in values && values.category !== (previous.category || ''))
+    )) delete previous.autoTagged;
+    data.meta[id] = { ...previous, ...values };
   }
 
   function recordOpen(id) {
@@ -129,7 +134,7 @@ const Store = (() => {
         try {
           const node = await create(data, { title: item.title, url: item.url, parentId });
           const {tags, category, note, star, openCount = 0, lastOpened = 0} = item;
-          patch(data, node.id, {tags, category, note, star, openCount, lastOpened, restored:true});
+          patch(data, node.id, {tags, category, note, star, openCount, lastOpened, restored:true, autoTagged:!!item.autoTagged});
           data.bin = data.bin.filter(record => record.token !== item.token);
           count++;
         } catch { continue; }
@@ -259,6 +264,22 @@ const Store = (() => {
     }
     const saved = native ? (await chrome.storage.local.get(name))[name] : localStorage.getItem(name);
     return Object.hasOwn(copyModifiers, saved) ? saved : defaultCopyModifier;
+  }
+
+  async function quickOptions(value) {
+    if (value) {
+      const updates = {};
+      if (['all', 'current', 'off'].includes(value.tabScope)) updates.tabScope = value.tabScope;
+      if (['currentTab', 'newForegroundTab', 'newBackgroundTab', 'off'].includes(value.omnibox)) updates.omnibox = value.omnibox;
+      if (native) await chrome.storage.local.set(updates);
+      else for (const [name, option] of Object.entries(updates)) localStorage.setItem(name, option);
+    }
+    const defaults = {tabScope:'all', omnibox:'currentTab'};
+    if (native) return chrome.storage.local.get(defaults);
+    return {
+      tabScope: localStorage.getItem('tabScope') || defaults.tabScope,
+      omnibox: localStorage.getItem('omnibox') || defaults.omnibox
+    };
   }
 
   const quickOpacityKey = 'quickBgOpacity';
@@ -440,6 +461,7 @@ const Store = (() => {
       category,
       note,
       star: Boolean(entry.star),
+      autoTagged: entry.autoTagged === true,
       openCount,
       lastOpened
     };
@@ -480,18 +502,20 @@ const Store = (() => {
       prompt: typeof src.prompt === 'string' ? src.prompt : '',
       allowNewCategories: src.allowNewCategories !== false,
       useFolderContext: Boolean(src.useFolderContext),
+      capturePage: src.capturePage !== false,
       autoTag: ['local', 'remote', 'off'].includes(src.autoTag) ? src.autoTag : 'local'
     };
   }
 
   async function exportBackup() {
-    const [library, ai, curTheme, curLang, curOpacity, curCopyMod] = await Promise.all([
+    const [library, ai, curTheme, curLang, curOpacity, curCopyMod, curQuickOptions] = await Promise.all([
       load(),
       settings(),
       theme(),
       language(),
       quickOpacity(),
-      quickCopyModifier()
+      quickCopyModifier(),
+      quickOptions()
     ]);
     const layout = typeof localStorage !== 'undefined' && localStorage.getItem('layout') === 'list' ? 'list' : 'grid';
     const bookmarks = [];
@@ -505,6 +529,7 @@ const Store = (() => {
         category: item.category || '',
         note: item.note || '',
         star: Boolean(item.star),
+        ...(item.autoTagged && {autoTagged:true}),
         openCount: item.openCount || 0,
         lastOpened: item.lastOpened || 0
       });
@@ -524,6 +549,7 @@ const Store = (() => {
         layout,
         quickOpacity: curOpacity,
         quickCopyModifier: curCopyMod,
+        quickOptions: curQuickOptions,
         ai: nonSecretAiSettings(ai)
       }
     };
@@ -614,6 +640,7 @@ const Store = (() => {
           const cat = ensureCategory(entry.category);
           patch(data, item.id, {
             tags: [...entry.tags],
+            autoTagged: entry.autoTagged,
             category: cat,
             note: entry.note,
             star: entry.star,
@@ -624,6 +651,7 @@ const Store = (() => {
           const cat = item.category ? ensureCategory(item.category) : ensureCategory(entry.category);
           patch(data, item.id, {
             tags: Core.mergeTags(item.tags, entry.tags),
+            autoTagged: item.tags.length ? !!item.autoTagged : entry.autoTagged,
             category: cat,
             note: item.note || entry.note,
             star: Boolean(item.star || entry.star),
@@ -664,6 +692,7 @@ const Store = (() => {
       if (typeof s.quickCopyModifier === 'string' && Object.hasOwn(copyModifiers, s.quickCopyModifier)) {
         await quickCopyModifier(s.quickCopyModifier);
       }
+      if (s.quickOptions) await quickOptions(s.quickOptions);
       if ((s.layout === 'grid' || s.layout === 'list') && typeof localStorage !== 'undefined') {
         localStorage.setItem('layout', s.layout);
       }
@@ -695,9 +724,9 @@ const Store = (() => {
     } else window.addEventListener('storage', refresh);
   }
 
-  const version = (native && chrome.runtime.getManifest?.().version) || '0.0.5';
+  const version = (native && chrome.runtime.getManifest?.().version) || '0.0.5.5';
 
   return { native, version, load, snapshot, change, patch, recordOpen, edit, remove, restore, settings, aiConsents, grantAiConsent, clearAiConsents,
-    quickCopyModifier, copyModifiers, copyModifierNames, defaultCopyModifier, quickOpacity, defaultQuickOpacity, language, theme, themePref: () => themePref, resolveTheme, applyTheme,
+    quickOptions, quickCopyModifier, copyModifiers, copyModifierNames, defaultCopyModifier, quickOpacity, defaultQuickOpacity, language, theme, themePref: () => themePref, resolveTheme, applyTheme,
     exportBackup, parseBackup, importBackup, backupExtension, watch };
 })();

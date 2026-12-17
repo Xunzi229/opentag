@@ -32,9 +32,11 @@ dialog.quick-panel {
 .quick-item .initial { display: grid; place-items: center; background: rgb(70 90 244 / 0.09); border-radius: 7px; color: #465af4; }
 .quick-item .icon { fill: #ffbf37; color: #ffb831; }
 .quick-label { flex: 1; min-width: 0; }
-.quick-label strong, .quick-tag { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quick-label strong, .quick-note, .quick-tag { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quick-label strong { font-size: 14px; font-weight: 600; }
 .quick-label span { display: block; color: #596b89; margin-top: 2px; font-size: 12px; overflow-wrap: anywhere; }
+.quick-label .quick-note { color: #394964; font-size: 13px; }
+.quick-opened { flex: none; font-size: 11.5px; font-weight: 500; color: #08765e; background: rgb(12 160 122 / 0.12); padding: 2px 7px; border-radius: 6px; }
 .quick-tag { max-width: min(130px, 16vw); font-size: 11.5px; background: rgb(29 40 65 / 0.06); border-radius: 6px; padding: 2px 7px; color: #687697; }
 .quick-item[aria-selected=true] .quick-tag { color: #4a5edc; background: rgb(255 255 255 / 0.8); }
 .quick-enter { flex: none; opacity: 0; color: #465af4; font-size: 19px; }
@@ -62,6 +64,7 @@ dialog.quick-panel {
 }
 @media (max-width: 500px) {
   .quick-tag { display: none; }
+  #quick-status { flex-direction: column; align-items: stretch; gap: 2px; }
   .quick-head { gap: 8px; padding-inline: 14px; }
   #quick-input { font-size: 15px; }
 }
@@ -87,6 +90,8 @@ dialog.quick-panel {
 :root[data-theme="dark"] .quick-item[aria-selected=true] { background: rgb(123 142 255 / 0.2); color: #b5c3ff; }
 :root[data-theme="dark"] .quick-item .initial { background: rgb(123 142 255 / 0.2); color: #9db0ff; }
 :root[data-theme="dark"] .quick-label span { color: #94a2bf; }
+:root[data-theme="dark"] .quick-label .quick-note { color: #c2cce1; }
+:root[data-theme="dark"] .quick-opened { color: #82e8c9; background: rgb(30 205 149 / 0.14); }
 :root[data-theme="dark"] .quick-tag { background: rgb(255 255 255 / 0.09); color: #b8c4dc; }
 :root[data-theme="dark"] .quick-item[aria-selected=true] .quick-tag { color: #c7d2ff; background: rgb(255 255 255 / 0.14); }
 :root[data-theme="dark"] .quick-enter { color: #8da0ff; }

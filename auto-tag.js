@@ -89,9 +89,10 @@
     if (remote && !await chrome.permissions.contains(AI.permission(settings))) {
       throw new Error(t('autoNeedPermission'));
     }
+    const localIndex = remote ? null : Core.learningIndex(library.items);
     const answers = remote
       ? await AI.suggest(settings, items, library.categories, AbortSignal.timeout(25000))
-      : items.map(item => Core.localSuggestion(item, library.categories));
+      : items.map(item => Core.localSuggestion(item, library.categories, localIndex));
 
     const count = await Store.change(async data => {
       const latest = await Store.load(data);
@@ -107,6 +108,7 @@
         if (!now || !eligible(now) || !answer.tags.length || now.dateAdded !== item.dateAdded ||
             now.title !== item.title || now.url !== item.url || now.parentId !== item.parentId || now.folder !== item.folder) return;
         const values = { tags: Core.mergeTags([], answer.tags.map(preferred)) };
+        if (!remote) values.autoTagged = true;
         if (!now.category && !item.category && answer.category) {
           const key = Core.nameKey(answer.category);
           if (!categories.has(key) && remote && settings.allowNewCategories !== false && !library.categories.includes(answer.category)) {

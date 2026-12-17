@@ -1,17 +1,18 @@
 const QuickSearch = (() => {
-  const standalone = document.body.classList.contains('quick-window');
-  const embedded = standalone && window !== window.top;
+  const embedded = document.body.classList.contains('quick-window');
+  if (embedded && window === window.top) return;
   let copyModifier = Store.defaultCopyModifier;
   const isCopyMod = event => event[copyModifier];
+  const newTabModifier = (key = copyModifier) => key === 'shiftKey' ? 'altKey' : 'shiftKey';
   if (embedded) document.documentElement.classList.add('quick-embedded');
-  const source = embedded ? null : new URLSearchParams(location.search).get('source');
   let overlayPort;
-  const panel = document.createElement(standalone ? 'section' : 'dialog');
+  const panel = document.createElement(embedded ? 'section' : 'dialog');
   panel.className = 'quick-panel';
   panel.setAttribute('aria-label',t('quickSearchBookmarks'));
   panel.innerHTML = `
     <div class="quick-head">${icon('search',23)}
       <input id="quick-input" type="text" role="combobox" aria-label="${esc(t('quickInputAria'))}" aria-autocomplete="list" aria-expanded="true" aria-controls="quick-list" placeholder="${esc(t('quickInputPlaceholder'))}" autocomplete="off" spellcheck="false">
+      ${embedded ? '<button type="button" id="quick-bookmark"></button>' : ''}
       <button type="button" aria-label="${esc(t('quickCloseAria'))}" title="${esc(t('quickCloseAria'))}">Esc</button>
     </div>
     <div id="quick-status" role="status"><span id="quick-status-text"></span><span id="quick-status-hint"></span></div>
@@ -23,26 +24,29 @@ const QuickSearch = (() => {
   const status = panel.querySelector('#quick-status-text');
   const statusHint = panel.querySelector('#quick-status-hint');
   const toast = panel.querySelector('#quick-toast');
-  const closeBtn = panel.querySelector('.quick-head button');
+  const closeBtn = panel.querySelector('.quick-head button:last-child');
+  const bookmarkBtn = panel.querySelector('#quick-bookmark');
 
   function applyI18n() {
-    if (standalone) I18n.apply();
+    if (embedded) I18n.apply();
     panel.setAttribute('aria-label', t('quickSearchBookmarks'));
     input.setAttribute('aria-label', t('quickInputAria'));
     input.setAttribute('placeholder', t('quickInputPlaceholder'));
     closeBtn.setAttribute('aria-label', t('quickCloseAria'));
     closeBtn.setAttribute('title', t('quickCloseAria'));
+    if (bookmarkBtn) bookmarkBtn.textContent = t('bookmarkCurrentPage');
     list.setAttribute('aria-label', t('quickListAria'));
     const copyKeyLabel = Store.copyModifiers[copyModifier];
-    statusHint.textContent = t('quickCopyHint', { key: copyKeyLabel });
+    updateHint();
     panel.dataset.copyLabel = `${copyKeyLabel}↵ ${t('quickCopyAction')}`;
   }
-  applyI18n();
   let items = [];
+  let openUrls = new Set();
   let results = [];
   let active = -1;
   let opening = false;
   let request = 0;
+  applyI18n();
 
   function appendResults(until) {
     const start = list.children.length;
@@ -51,8 +55,12 @@ const QuickSearch = (() => {
       const title = item.title || item.host;
       const tags = Core.previewTags(item.tags, input.value, 2).map(tag => `<span class="quick-tag">${esc(tag)}</span>`).join('');
       const usage = item.lastOpened ? t('quickUsage', { time: new Date(item.lastOpened).toLocaleString(I18n.locale()), count: item.openCount }) : '';
+      const note = esc(item.note);
       return `<div class="quick-item" id="quick-${index}" role="option" aria-selected="false" data-index="${index}" title="${esc(item.url)}">
-        ${siteIcon(item)}<div class="quick-label"><strong>${esc(title)}</strong><span title="${esc(usage || item.url)}">${esc(item.host)} · ${esc(item.folder)}</span></div>
+        ${siteIcon(item)}<div class="quick-label"><strong>${esc(title)}</strong>
+          ${note ? `<span class="quick-note" title="${note}">${note}</span>` : ''}
+          <span title="${esc(usage || item.url)}">${esc(item.host)} · ${esc(item.folder)}</span></div>
+        ${openUrls.has(item.url) ? `<span class="quick-opened">${esc(t('quickOpened'))}</span>` : ''}
         ${item.star ? icon('star',15) : ''}${tags}<span class="quick-enter" data-copy="${esc(panel.dataset.copyLabel)}">↵</span></div>`;
     }).join('');
     list.insertAdjacentHTML('beforeend',html);
@@ -61,15 +69,19 @@ const QuickSearch = (() => {
   let copyTimer;
   function setCopyMode(enabled) {
     panel.classList.toggle('copy-mode', enabled);
-    if (enabled && results[active]) {
-      statusHint.textContent = results[active].url;
-    } else {
-      statusHint.textContent = t('quickCopyHint', { key: Store.copyModifiers[copyModifier] });
-    }
+    updateHint();
+  }
+
+  function updateHint() {
+    const item = results[active];
+    const copy = t('quickCopyHint', { key: Store.copyModifiers[copyModifier] });
+    if (item && panel.classList.contains('copy-mode')) statusHint.textContent = item.url;
+    else if (openUrls.has(item?.url)) statusHint.textContent = `${t('quickSwitchHint', { key: Store.copyModifiers[newTabModifier()] })} · ${copy}`;
+    else statusHint.textContent = copy;
   }
 
   function select(index, scroll = true) {
-    if (!results.length) return;
+    if (!results.length || index === active) return;
     list.children[active]?.setAttribute('aria-selected','false');
     active = (index + results.length) % results.length;
     if (active >= list.children.length) appendResults(active + 40);
@@ -77,7 +89,7 @@ const QuickSearch = (() => {
     row.setAttribute('aria-selected','true');
     input.setAttribute('aria-activedescendant',row.id);
     if (scroll) row.scrollIntoView({ block:'nearest', container:'nearest' });
-    if (panel.classList.contains('copy-mode') && results[active]) statusHint.textContent = results[active].url;
+    updateHint();
   }
 
   function render() {
@@ -87,6 +99,7 @@ const QuickSearch = (() => {
     input.removeAttribute('aria-activedescendant');
     active = -1;
     if (!results.length) {
+      updateHint();
       status.textContent = items.length ? t('quickNoMatch') : t('quickNoBookmarks');
       return;
     }
@@ -97,7 +110,7 @@ const QuickSearch = (() => {
   }
 
   function applyOpacity(value) {
-    if (standalone) return;
+    if (embedded) return;
     const pct = Math.min(100, Math.max(40, Math.round(Number(value) || Store.defaultQuickOpacity)));
     const blur = pct < 100 ? Math.round(12 + (100 - pct) * 0.16) : 0;
     const dark = Store.resolveTheme() === 'dark';
@@ -107,7 +120,7 @@ const QuickSearch = (() => {
   }
 
   async function show() {
-    if (!standalone && panel.open) return;
+    if (panel.open) return;
     const current = ++request;
     opening = false;
     items = [];
@@ -115,7 +128,7 @@ const QuickSearch = (() => {
     input.value = '';
     list.replaceChildren();
     status.textContent = t('quickLoading');
-    if (!standalone) {
+    if (!embedded) {
       Store.quickOpacity().then(applyOpacity);
       panel.showModal();
     }
@@ -125,8 +138,12 @@ const QuickSearch = (() => {
       if (current !== request) return;
       copyModifier = modifier;
       applyI18n();
-      const data = await Store.load();
+      const [data, urls] = await Promise.all([
+        Store.load(),
+        Store.native ? chrome.runtime.sendMessage({type:'quick-open-urls'}).catch(() => []) : []
+      ]);
       if (current !== request) return;
+      openUrls = new Set(urls);
       items = data.items.filter(item => Core.safeUrl(item.url));
       render();
     } catch {
@@ -154,8 +171,7 @@ const QuickSearch = (() => {
     toast.classList.remove('show');
     toast.hidden = true;
     setCopyMode(false);
-    if (overlayPort) overlayPort.postMessage('close');
-    else if (standalone) window.close();
+    if (embedded) overlayPort?.postMessage('close');
     else panel.close();
   }
 
@@ -187,14 +203,14 @@ const QuickSearch = (() => {
     showQuickToast(t('copyDemoBadge'));
   }
 
-  async function openResult(index) {
+  async function activateResult(index, event) {
+    if (isCopyMod(event)) return copyResult(index);
     const item = results[index];
     if (!item || opening) return;
     opening = true;
     try {
       if (Store.native) {
-        const windowId = standalone && source !== null ? Number(source) : undefined;
-        const opened = await chrome.runtime.sendMessage({type:'open-bookmark', id:item.id, url:item.url, windowId});
+        const opened = await chrome.runtime.sendMessage({type:'open-bookmark', id:item.id, url:item.url, forceNew:event[newTabModifier()]});
         if (!opened) throw new Error(t('quickOpenFailed'));
       } else {
         window.open(item.url,'_blank','noopener,noreferrer');
@@ -216,11 +232,11 @@ const QuickSearch = (() => {
     event.stopPropagation();
     if (event.key === 'Escape') dismiss();
     else if (event.key === 'Enter') {
-      if (!event.repeat) (isCopyMod(event) ? copyResult(active) : openResult(active));
+      if (!event.repeat) activateResult(active,event);
     } else select(active + (event.key === 'ArrowDown' ? 1 : -1));
   });
   window.addEventListener('keydown', event => {
-    if ((standalone || panel.open) && isCopyMod(event)) setCopyMode(true);
+    if ((embedded || panel.open) && isCopyMod(event)) setCopyMode(true);
   });
   window.addEventListener('keyup', event => {
     if (!isCopyMod(event)) setCopyMode(false);
@@ -236,9 +252,18 @@ const QuickSearch = (() => {
   list.addEventListener('mousedown',event => event.preventDefault());
   list.addEventListener('click',event => {
     const row = event.target.closest('.quick-item');
-    if (row) (isCopyMod(event) ? copyResult(Number(row.dataset.index)) : openResult(Number(row.dataset.index)));
+    if (row) activateResult(Number(row.dataset.index),event);
   });
-  panel.querySelector('button').onclick = dismiss;
+  closeBtn.onclick = dismiss;
+  if (bookmarkBtn) bookmarkBtn.onclick = async () => {
+    if (!overlayPort) return;
+    try {
+      const [tab] = await chrome.tabs.query({active:true, currentWindow:true});
+      if (!Core.safeUrl(tab.url)) return showQuickToast(t('pageUnavailable'),true);
+      await chrome.tabs.create({windowId:tab.windowId, url:chrome.runtime.getURL(`index.html?bookmarkTab=${tab.id}`)});
+      dismiss();
+    } catch { showQuickToast(t('pageUnavailable'),true); }
+  };
   if (embedded) {
     window.addEventListener('message', async event => {
       if (event.source !== parent || event.data?.type !== 'opentag-quick' || !event.ports[0] || overlayPort) return;
@@ -248,11 +273,6 @@ const QuickSearch = (() => {
       overlayPort.onmessage = () => show();
       overlayPort.postMessage('ready');
     });
-  } else if (standalone) {
-    if (source !== null) window.addEventListener('blur', () => {
-      if (!opening) dismiss();
-    });
-    show();
   } else {
     Store.quickOpacity().then(applyOpacity);
     if (Store.native) chrome.tabs.getCurrent().then(tab => {
@@ -266,5 +286,5 @@ const QuickSearch = (() => {
     panel.onclick = event => { if (event.target === panel) dismiss(); };
     document.addEventListener('visibilitychange', () => { if (document.hidden && panel.open) dismiss(); });
   }
-  return { show, applyOpacity, applyI18n };
+  return { show, applyOpacity, applyI18n, newTabModifier };
 })();

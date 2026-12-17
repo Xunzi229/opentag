@@ -76,7 +76,11 @@ nav { overflow: auto; padding-top: 17px; scrollbar-width: thin; scrollbar-color:
 .shortcut-group-note { font-size: 12px; line-height: 1.55; color: var(--muted); }
 .btn.compact { height: 34px; padding: 0 13px; border-radius: 9px; font-size: 13px; }
 #shortcut-keys kbd { display: inline-block; padding: 4px 9px; font-size: 13px; font-weight: 600; color: var(--blue); border-color: #cfd8ff; background: white; box-shadow: 0 2px 0 #e2e7fb; }
-#quick-copy-modifier { width: auto; max-width: 100%; cursor: pointer; padding: 7px 11px; font-size: 13px; }
+#settings-section-quick select { width: auto; max-width: 100%; cursor: pointer; padding: 7px 11px; font-size: 13px; }
+.quick-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; border-radius: 10px; background: var(--tint); color: var(--text); font-size: 13px; }
+.quick-keys kbd { display: inline-block; color: var(--blue); font-weight: 600; padding: 3px 8px; }
+.quick-keys span:has(kbd) { display: inline-flex; align-items: center; gap: 8px; margin-right: 10px; }
+#quick-tab-opening .is-off :is(.quick-keys, .shortcut-group-desc) { display: none; }
 .shortcut-demo-stage { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 11px; background: radial-gradient(circle at 18% 22%, #c7d4ff 0%, transparent 52%), radial-gradient(circle at 86% 78%, #b9efe4 0%, transparent 54%), linear-gradient(135deg, #e9eeff 0%, #f1ecff 52%, #e6f7f5 100%); border: 1px solid #dfe6fb; }
 .shortcut-demo-trigger { flex: none; display: inline-flex; align-items: center; gap: 6px; }
 .shortcut-demo-trigger kbd { padding: 4px 8px; font-size: 12px; font-weight: 600; color: var(--blue); background: rgb(255 255 255 / 0.92); border-color: #cfd8ff; box-shadow: 0 2px 6px #1c2c6614; }

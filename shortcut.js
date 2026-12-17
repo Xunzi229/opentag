@@ -74,6 +74,7 @@ const ShortcutSettings = (() => {
     return `
       <div class="segments" id="quick-settings-tabs">
         <button type="button" class="active" aria-pressed="true" aria-controls="quick-tab-shortcut">${icon('keyboard',16)}${esc(t('tabShortcut'))}</button>
+        <button type="button" aria-pressed="false" aria-controls="quick-tab-opening">${icon('panels-top-left',16)}${esc(t('tabOpening'))}</button>
         <button type="button" aria-pressed="false" aria-controls="quick-tab-appearance">${icon('sparkles',16)}${esc(t('tabAppearance'))}</button>
       </div>
       <div id="quick-tab-shortcut" class="stack">
@@ -136,6 +137,48 @@ const ShortcutSettings = (() => {
           </div>
         </section>
       </div>
+      <div id="quick-tab-opening" class="stack" hidden>
+        <section class="shortcut-group">
+          <div class="shortcut-group-head">
+            <div class="shortcut-group-title">
+              <label for="quick-tab-scope"><strong>${icon('panels-top-left',17)}${esc(t('quickTabScope'))}</strong></label>
+              <p class="shortcut-group-desc">${esc(t('quickTabMatch'))}</p>
+            </div>
+            <select class="field" id="quick-tab-scope" disabled>
+              ${option('all',t('quickAllWindows'))}
+              ${option('current',t('quickCurrentWindow'))}
+              ${option('off',t('quickAlwaysNew'))}
+            </select>
+          </div>
+          <div class="quick-keys">
+            <span><kbd>Enter</kbd> ${esc(t('quickSwitchTab'))}</span>
+            <span><kbd id="quick-new-key"></kbd> ${esc(t('quickForceNew'))}</span>
+          </div>
+          <div class="inline">
+            <p class="shortcut-group-note grow" id="quick-tab-status" role="status"></p>
+            <button type="button" class="btn primary compact" id="quick-grant-tabs" hidden>${esc(t('quickGrantTabs'))}</button>
+          </div>
+        </section>
+        <section class="shortcut-group">
+          <div class="shortcut-group-head">
+            <div class="shortcut-group-title">
+              <label for="quick-omnibox"><strong>${icon('globe',17)}${esc(t('omniboxTitle'))}</strong></label>
+              <p class="shortcut-group-desc">${esc(t('omniboxGuide'))}</p>
+            </div>
+            <select class="field" id="quick-omnibox" disabled>
+              ${option('currentTab',t('omniboxCurrent'))}
+              ${option('newForegroundTab',t('omniboxNew'))}
+              ${option('newBackgroundTab',t('omniboxBackground'))}
+              ${option('off',t('omniboxOff'))}
+            </select>
+          </div>
+          <div class="quick-keys">
+            <kbd>ot</kbd> → <kbd>${esc(t('spaceKey'))}</kbd> → <span>sheji</span> → <kbd>Enter</kbd>
+          </div>
+          <p class="shortcut-group-note" id="quick-omnibox-note"></p>
+        </section>
+        <p class="shortcut-group-note">${esc(t(Store.native ? 'quickAutoSave' : 'quickExtensionOnly'))}</p>
+      </div>
       <div id="quick-tab-appearance" class="stack" hidden>
         <div class="quick-opacity-box">
           <div class="quick-opacity-head">
@@ -152,8 +195,53 @@ const ShortcutSettings = (() => {
       </div>`;
   }
 
+  async function mountOpening() {
+    const scope = $('#quick-tab-scope');
+    const omnibox = $('#quick-omnibox');
+    const grant = $('#quick-grant-tabs');
+    const status = $('#quick-tab-status');
+    const note = $('#quick-omnibox-note');
+    const permission = {permissions:['tabs']};
+    let options = await Store.quickOptions();
+    let allowed = Store.native && await chrome.permissions.contains(permission);
+    function update() {
+      const off = scope.value === 'off';
+      for (const input of [scope, omnibox]) {
+        input.closest('section').classList.toggle('is-off', input.value === 'off');
+      }
+      grant.hidden = !Store.native || off || allowed;
+      status.textContent = t(off ? 'quickScopeOff' : allowed ? 'quickTabsGranted' : 'quickTabsRequired');
+      note.textContent = t(omnibox.value === 'off' ? 'omniboxOffNote' : 'omniboxExample');
+    }
+    for (const [input, key] of [[scope,'tabScope'], [omnibox,'omnibox']]) {
+      input.value = options[key];
+      input.disabled = !Store.native;
+      input.onchange = async () => {
+        input.disabled = true;
+        try {
+          options = await Store.quickOptions({[key]:input.value});
+          update();
+        } catch (error) {
+          input.value = options[key];
+          report(error);
+        } finally { input.disabled = false; }
+      };
+    }
+    update();
+    grant.onclick = async () => {
+      setBusy(grant,true);
+      try {
+        allowed = await chrome.permissions.request(permission);
+        update();
+        if (!allowed) status.textContent = t('quickTabsDenied');
+      } catch (error) { report(error); }
+      finally { setBusy(grant,false); }
+    };
+  }
+
   function mount(signal) {
     refreshShortcut();
+    mountOpening().catch(report);
     const tabs = $$('#quick-settings-tabs button');
     for (const tab of tabs) tab.onclick = () => {
       for (const choice of tabs) {
@@ -166,8 +254,10 @@ const ShortcutSettings = (() => {
     };
     const copyInput = $('#quick-copy-modifier');
     const copyDemoPill = $('#copy-demo-pill');
+    const newKey = $('#quick-new-key');
     const updateCopyDemo = key => {
       if (copyDemoPill) copyDemoPill.textContent = `${Store.copyModifiers[key] || Store.copyModifiers[Store.defaultCopyModifier]}↵ ${t('quickCopyAction')}`;
+      newKey.textContent = Store.copyModifierNames[QuickSearch.newTabModifier(key)];
     };
     Store.quickCopyModifier().then(saved => {
       copyInput.value = saved;
@@ -227,7 +317,7 @@ const ShortcutSettings = (() => {
     $('#shortcut-edit').onclick = async () => {
       testResult('');
       try { await chrome.tabs.create({ url: settingsUrl }); }
-      catch { testResult(t('openShortcutUrlError', { url: settingsUrl }), true); }
+      catch { report(new Error(t('openShortcutUrlError', { url: settingsUrl }))); }
     };
     $('#shortcut-test').onclick = () => {
       testResult(t('testShortcutPrompt', { shortcut }));
