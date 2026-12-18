@@ -81,6 +81,24 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Cannot prepare extension version' }
     if ($VersionOnly) { return }
     $manifest = Get-Content manifest.json -Raw -Encoding UTF8 | ConvertFrom-Json
-    Write-Package "OpenTag-v$($manifest.version).zip" $files
+    $package = "OpenTag-v$($manifest.version).zip"
+    Write-Package $package $files
     Write-Package "OpenTag-store-v$($manifest.version).zip" $materials
+
+    if ($Version -and $Version.Split('.').Length -eq 3) {
+        $tag = "v$Version"
+        $notes = "store/releases/$tag.md"
+        if (!(Test-Path -LiteralPath $notes -PathType Leaf)) { throw "缺少发版说明：$notes" }
+        $commit = git rev-parse HEAD
+        if ($LASTEXITCODE -ne 0) { throw '无法读取发版提交' }
+        $changes = git status --porcelain -- @files $notes
+        if ($LASTEXITCODE -ne 0 -or $changes) { throw '请先提交并推送扩展源码、版本文件和发版说明，再打正式包' }
+        $existing = gh release view $tag --json url --jq .url 2>$null
+        if ($LASTEXITCODE -eq 0) {
+            Write-Output "跳过已发布版本：$existing"
+            return
+        }
+        gh release create $tag $package --target $commit --title "OpenTag $tag" --notes-file $notes
+        if ($LASTEXITCODE -ne 0) { throw "GitHub Release 发布失败：$tag" }
+    }
 } finally { Pop-Location }
