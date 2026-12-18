@@ -50,7 +50,8 @@ function folderContextOption(enabled, scope) {
 
 function aiSettings(initialSection) {
   const section = ['general', 'ai', 'quick', 'backup'].includes(initialSection) ? initialSection : 'ai';
-  const local = !config.remote;
+  const setupAI = initialSection === 'setupAI';
+  const local = !config.remote && !setupAI;
   const automatic = config.autoTag || (config.remote ? 'remote' : 'local');
   const currentLang = I18n.pref();
   const currentTheme = Store.themePref();
@@ -92,7 +93,11 @@ function aiSettings(initialSection) {
           <div id="connection" class="stack">
           <div class="mode-options">
             <label><input type="radio" name="engine" value="local" ${local ? 'checked' : ''}>${esc(t('engineLocal'))}</label>
-            <label><input type="radio" name="engine" value="remote" ${local ? '' : 'checked'}>${esc(t('engineRemote'))}</label>
+            <label><input type="radio" name="engine" value="remote" ${local ? '' : 'checked'}>
+              <span class="ai-option">${esc(t('engineRemote'))}
+                <span class="ai-recommended">${icon('sparkles',13)}${esc(t('aiRecommended'))}</span>
+              </span>
+            </label>
           </div>
           <div class="stack" id="remote" ${local ? 'hidden' : ''}>
             ${input(t('apiEndpointLabel'),'endpoint',config.endpoint,'placeholder="https://api.example.com/v1" autocomplete="off"')}
@@ -343,6 +348,7 @@ function aiSettings(initialSection) {
   bindModelPicker(form, controller.signal, update);
   ShortcutSettings.mount(controller.signal);
   update();
+  if (setupAI) (config.keyUnavailable ? form.elements.key : form.elements.endpoint).focus();
 }
 
 function bindModelPicker(form, dialogSignal, update) {
@@ -518,12 +524,22 @@ function startTagging(value, button, item) {
   if (!items.length) return notify(t('noBookmarksToTag'));
   const settings = {...config};
   const hasPending = items.some(record => !record.tags.length);
-  const remote = settings.remote;
+  const remote = settings.remote && !settings.keyUnavailable && !!settings.endpoint && !!settings.model;
   const engine = remote ? t('engineRemoteLabel', { model: settings.model }) : t('engineLocalLabel');
   const explanation = remote ? t('tagExplainRemote', { origin: AI.endpoint(settings).origin }) : t('tagExplainLocal');
+  const notice = esc(t('tagPreviewNotice', { explanation }));
   const form = show(t('aiTagging'), `
-    <div class="inline"><strong class="grow">${esc(engine)}</strong>${action('settings',t('settings'),'settings','tool accent')}</div>
-    <p class="hint">${esc(t('tagPreviewNotice', { explanation }))}</p>
+    ${remote ? `
+      <div class="inline"><strong class="grow">${esc(engine)}</strong>${action('settings',t('settings'),'settings','tool accent')}</div>
+      <p class="hint">${notice}</p>` : `
+      <div class="ai-setup">
+        <div>
+          <strong>${icon('sparkles',18)}${esc(t(settings.keyUnavailable ? 'modeKeyMissing' : 'aiSetupTitle'))}</strong>
+          <p>${esc(t(settings.keyUnavailable ? 'keyUnavailableHint' : 'aiSetupHint'))}</p>
+        </div>
+        ${action('settings',t(settings.keyUnavailable ? 'aiReconnectButton' : 'aiSetupButton'),'settings','btn primary compact','setupAI')}
+      </div>
+      <div><strong>${esc(engine)}</strong><p class="muted">${notice}</p></div>`}
     ${state.folderRules.size ? `<div class="muted">${esc(t('currentLocation', { locations: selectedLocations().map(folder => folder.name).join(I18n.isEn() ? ', ' : '、') }))}</div>` : ''}
     ${items.length > 1 ? `<label>${esc(t('narrowByFolder'))}${folderInput()}</label>` : folderLine(items[0])}
     <label>${esc(t('tagScope'))}<select name="scope" class="field"></select></label>
@@ -538,7 +554,7 @@ function startTagging(value, button, item) {
       const matches = Core.folderMatcher(values.folderQuery || '');
       const targets = items.filter(record => matches(record.folder) && (values.scope !== 'pending' || !record.tags.length));
       if (!targets.length) throw new Error(t('noTargetsInScope'));
-      const task = {...settings,extraPrompt:values.extraPrompt,useFolderContext:!!values.useFolderContext};
+      const task = {...settings,remote,extraPrompt:values.extraPrompt,useFolderContext:!!values.useFolderContext};
       if (remote && !await confirmAI(task,'manual',signal,targets.length)) return;
       if (signal.aborted) return;
       await runTagging(targets, task, values);
