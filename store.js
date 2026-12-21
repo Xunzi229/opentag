@@ -80,6 +80,56 @@ const Store = (() => {
     return node;
   }
 
+  async function pageForBookmark(tab) {
+    if (!Core.safeUrl(tab?.url)) throw new Error(t('pageUnavailable'));
+    const page = {title:tab.title, url:tab.url};
+    const {ai} = await chrome.storage.local.get('ai');
+    if (ai?.capturePage !== false) {
+      const [injection] = await chrome.scripting.executeScript({
+        target:{tabId:tab.id}, func:readPageContext, args:[tab.url]
+      }).catch(() => []);
+      page.context = injection?.result;
+    }
+    return page;
+  }
+
+  // 在用户选择的网页中执行，不能引用扩展页面的变量。
+  function readPageContext(url) {
+    if (location.href !== url) return;
+    function clean(text) {
+      return text.replace(/(?:(?:[a-z][\w+.-]*:)?\/\/|www\.)[^\s，。；！？、]+/gi, address => {
+        try { return new URL(/^www\./i.test(address) ? 'https://' + address : address, location.href).hostname; }
+        catch { return ''; }
+      }).replace(/\s+/g, ' ').trim().slice(0,400);
+    }
+    function visibleText(root, range) {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      let text = '';
+      for (let node = root; node && text.length < 400; node = walker.nextNode()) {
+        if (node.nodeType !== Node.TEXT_NODE || (range && !range.intersectsNode(node))) continue;
+        const parent = node.parentElement;
+        if (parent.isContentEditable || parent.closest('script,style,noscript,textarea,select,[hidden],[aria-hidden=true]') ||
+            !parent.checkVisibility({checkOpacity:true, checkVisibilityCSS:true})) continue;
+        const start = node === range?.startContainer ? range.startOffset : 0;
+        const end = node === range?.endContainer ? range.endOffset : node.length;
+        text += node.data.slice(start, Math.min(end, start + 400 - text.length));
+      }
+      return clean(text);
+    }
+    const selection = window.getSelection();
+    const range = selection?.rangeCount && !selection.isCollapsed && selection.getRangeAt(0);
+    const quote = range ? visibleText(range.commonAncestorContainer,range) : '';
+    let heading = '';
+    for (const node of document.querySelectorAll('h1')) {
+      heading = visibleText(node);
+      if (heading) break;
+    }
+    const description = clean(document.querySelector('meta[name="description" i]')?.content || '');
+    const og = clean(document.querySelector('meta[property="og:description" i]')?.content || '');
+    const excerpt = [...new Set([quote,heading,description,og].filter(Boolean))].join(' · ').slice(0,400);
+    return {excerpt, note:quote || description || og || heading};
+  }
+
   async function create(data, fields) {
     if (native) return chrome.bookmarks.create(fields);
     const node = { ...fields, id: crypto.randomUUID(), dateAdded: Date.now() };
@@ -724,9 +774,9 @@ const Store = (() => {
     } else window.addEventListener('storage', refresh);
   }
 
-  const version = (native && chrome.runtime.getManifest?.().version) || '0.0.6.1';
+  const version = (native && chrome.runtime.getManifest?.().version) || '0.0.6.3';
 
-  return { native, version, load, snapshot, change, patch, recordOpen, edit, remove, restore, settings, aiConsents, grantAiConsent, clearAiConsents,
+  return { native, version, load, snapshot, change, patch, recordOpen, pageForBookmark, edit, remove, restore, settings, aiConsents, grantAiConsent, clearAiConsents,
     quickOptions, quickCopyModifier, copyModifiers, copyModifierNames, defaultCopyModifier, quickOpacity, defaultQuickOpacity, language, theme, themePref: () => themePref, resolveTheme, applyTheme,
     exportBackup, parseBackup, importBackup, backupExtension, watch };
 })();

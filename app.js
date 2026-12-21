@@ -66,7 +66,7 @@ const labelCounts = Core.labelCounts;
 function chip(tag, index, removable = false) {
   const palettes = [['开发','前端','摄影','编程'],['开源','UI/UX','笔记','CSS','大语言模型'],['AI','灵感','知识管理','框架'],['设计','音乐'],['效率','助手','项目管理'],['协作','部署','社区','代码托管','素材']];
   const tone = palettes.findIndex(set => set.includes(tag));
-  return `<button class="chip tone${tone < 0 ? index % 6 : tone}" data-action="tag" title="${esc(tag)}" data-value="${esc(tag)}"><span class="truncate">${esc(tag)}</span>${removable ? icon('x',13) : ''}</button>`;
+  return `<button class="chip tone${tone < 0 ? index % 6 : tone}" data-action="tag" title="${esc(tag)}" data-value="${esc(tag)}"><span class="truncate">${removable ? esc(tag) : highlight(tag,state.query,true)}</span>${removable ? icon('x',13) : ''}</button>`;
 }
 
 function selectedLocations() {
@@ -79,8 +79,8 @@ function selectedLocations() {
   });
 }
 
-function folderLine(item) {
-  return `<div class="folder-line" title="${esc(item.folder)}">${icon('folder',15)}<span>${esc(item.folder)}</span></div>`;
+function folderLine(item, query = '') {
+  return `<div class="folder-line" title="${esc(item.folder)}">${icon('folder',15)}<span>${highlight(item.folder,query)}</span></div>`;
 }
 
 function card(item) {
@@ -93,12 +93,12 @@ function card(item) {
     <div class="card-heading">
       <div class="card-top">
         <label class="site">${siteIcon(item)}<input type="checkbox" class="pick" ${checked ? 'checked' : ''} aria-label="${esc(t('selectBookmarkAria', { title }))}"></label>
-        <div class="identity"><a class="truncate" title="${esc(title)}" ${address}>${esc(title)}</a><div class="domain truncate" title="${esc(item.url)}">${esc(item.host || item.url)}</div></div>
+        <div class="identity"><a class="truncate" title="${esc(title)}" ${address}>${highlight(title,state.query)}</a><div class="domain truncate" title="${esc(item.url)}">${highlight(item.host || item.url,state.query)}</div></div>
       </div>
-      ${folderLine(item)}
+      ${folderLine(item,state.query)}
     </div>
     ${small('star',item.star ? t('unstar') : t('addStar'),'star',item.id,item.star ? 'starred' : 'star')}
-    <p class="note" title="${esc(note)}">${esc(note)}</p>
+    <p class="note" title="${esc(note)}">${highlight(note,state.query)}</p>
     <div class="chips">${labels || action('edit',t('pending'),'', 'chip untagged',item.id)}${item.tags.length > 3 ? action('edit','+' + (item.tags.length - 3),'','chip',item.id) : ''}</div>
     ${small('menu',t('moreActions'),'ellipsis',item.id,'dots')}
   </article>`;
@@ -133,9 +133,9 @@ function renderDomains() {
       <div class="domain-head">
         <input type="checkbox" class="domain-pick" data-domain="${esc(host)}" aria-label="${esc(t('selectDomainAria', { name, count: items.length }))}">
         <button class="domain-toggle" data-action="toggleDomain" data-value="${esc(host)}" aria-expanded="${!!limit}" aria-controls="domain-${index}">
-          ${host ? siteIcon(items[0]) : icon('globe',24)}<strong title="${esc(name)}">${esc(name)}</strong>
+          ${host ? siteIcon(items[0]) : icon('globe',24)}<strong title="${esc(name)}">${highlight(name,state.query)}</strong>
           <span class="domain-count">${esc(t('bookmarkCount', { count: items.length }))}</span>
-          <span class="domain-preview truncate">${esc(preview)}</span>
+          <span class="domain-preview truncate">${highlight(preview,state.query)}</span>
           <span class="domain-selected"></span>${icon('chevron-down',17)}
         </button>
       </div>
@@ -398,9 +398,4 @@ Store.watch(() => {
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(() => refresh().catch(report), 200);
 });
-refresh().then(async () => {
-  const source = new URLSearchParams(location.search).get('bookmarkTab');
-  if (!Store.native || !source) return;
-  history.replaceState(null,'',location.pathname);
-  await bookmarkPage(await chrome.tabs.get(Number(source)));
-}).catch(report);
+refresh().catch(report);

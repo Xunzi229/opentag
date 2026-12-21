@@ -41,6 +41,8 @@ const QuickSearch = (() => {
     panel.dataset.copyLabel = `${copyKeyLabel}↵ ${t('quickCopyAction')}`;
   }
   let items = [];
+  let library;
+  let pageUrl;
   let openUrls = new Set();
   let results = [];
   let active = -1;
@@ -50,18 +52,21 @@ const QuickSearch = (() => {
 
   function appendResults(until) {
     const start = list.children.length;
+    const query = input.value;
+    const edit = esc(t('quickEditResult'));
     const html = results.slice(start,until).map((item,offset) => {
       const index = start + offset;
       const title = item.title || item.host;
-      const tags = Core.previewTags(item.tags, input.value, 2).map(tag => `<span class="quick-tag">${esc(tag)}</span>`).join('');
+      const tags = Core.previewTags(item.tags, query, 2).map(tag => `<span class="quick-tag">${highlight(tag,query,true)}</span>`).join('');
       const usage = item.lastOpened ? t('quickUsage', { time: new Date(item.lastOpened).toLocaleString(I18n.locale()), count: item.openCount }) : '';
-      const note = esc(item.note);
       return `<div class="quick-item" id="quick-${index}" role="option" aria-selected="false" data-index="${index}" title="${esc(item.url)}">
-        ${siteIcon(item)}<div class="quick-label"><strong>${esc(title)}</strong>
-          ${note ? `<span class="quick-note" title="${note}">${note}</span>` : ''}
-          <span title="${esc(usage || item.url)}">${esc(item.host)} · ${esc(item.folder)}</span></div>
+        ${siteIcon(item)}<div class="quick-label"><strong>${highlight(title,query)}</strong>
+          ${item.note ? `<span class="quick-note" title="${esc(item.note)}">${highlight(item.note,query)}</span>` : ''}
+          <span title="${esc(usage || item.url)}">${highlight(item.host,query)} · ${highlight(item.folder,query)}</span></div>
         ${openUrls.has(item.url) ? `<span class="quick-opened">${esc(t('quickOpened'))}</span>` : ''}
-        ${item.star ? icon('star',15) : ''}${tags}<span class="quick-enter" data-copy="${esc(panel.dataset.copyLabel)}">↵</span></div>`;
+        ${item.star ? icon('star',15) : ''}${tags}
+        <button type="button" class="icon-btn quick-edit" tabindex="-1" title="${edit}" aria-label="${edit}">${icon('pencil',16)}</button>
+        <span class="quick-enter" data-copy="${esc(panel.dataset.copyLabel)}">↵</span></div>`;
     }).join('');
     list.insertAdjacentHTML('beforeend',html);
   }
@@ -126,6 +131,7 @@ const QuickSearch = (() => {
     items = [];
     results = [];
     input.value = '';
+    if (bookmarkBtn) bookmarkBtn.disabled = true;
     list.replaceChildren();
     status.textContent = t('quickLoading');
     if (!embedded) {
@@ -138,17 +144,30 @@ const QuickSearch = (() => {
       if (current !== request) return;
       copyModifier = modifier;
       applyI18n();
-      const [data, urls] = await Promise.all([
+      const [data, urls, tabs] = await Promise.all([
         Store.load(),
-        Store.native ? chrome.runtime.sendMessage({type:'quick-open-urls'}).catch(() => []) : []
+        Store.native ? chrome.runtime.sendMessage({type:'quick-open-urls'}).catch(() => []) : [],
+        embedded ? chrome.tabs.query({active:true, currentWindow:true}) : []
       ]);
       if (current !== request) return;
       openUrls = new Set(urls);
-      items = data.items.filter(item => Core.safeUrl(item.url));
-      render();
+      pageUrl = tabs[0]?.url;
+      displayLibrary(data);
     } catch {
       status.textContent = t('quickLoadFailed');
     }
+  }
+
+  function displayLibrary(data) {
+    library = data;
+    items = data.items.filter(item => Core.safeUrl(item.url));
+    if (bookmarkBtn) {
+      bookmarkBtn.disabled = false;
+      const saved = items.find(item => item.url === pageUrl);
+      bookmarkBtn.textContent = t(saved ? 'quickEditSaved' : 'bookmarkCurrentPage');
+      bookmarkBtn.title = saved ? t('quickSavedAt', {folder:saved.folder}) : '';
+    }
+    render();
   }
 
   function showQuickToast(text, failed = false) {
@@ -227,10 +246,12 @@ const QuickSearch = (() => {
   input.addEventListener('keydown',event => {
     if (event.isComposing || event.keyCode === 229) return;
     if (isCopyMod(event)) setCopyMode(true);
-    if (!['ArrowDown','ArrowUp','Enter','Escape'].includes(event.key)) return;
+    if (!['ArrowDown','ArrowUp','Enter','Escape','F2'].includes(event.key)) return;
     event.preventDefault();
     event.stopPropagation();
-    if (event.key === 'Escape') dismiss();
+    if (event.key === 'F2') {
+      if (results[active] && !event.repeat) editQuickBookmark(results[active]);
+    } else if (event.key === 'Escape') dismiss();
     else if (event.key === 'Enter') {
       if (!event.repeat) activateResult(active,event);
     } else select(active + (event.key === 'ArrowDown' ? 1 : -1));
@@ -252,18 +273,37 @@ const QuickSearch = (() => {
   list.addEventListener('mousedown',event => event.preventDefault());
   list.addEventListener('click',event => {
     const row = event.target.closest('.quick-item');
-    if (row) activateResult(Number(row.dataset.index),event);
+    if (!row) return;
+    const index = Number(row.dataset.index);
+    if (event.target.closest('.quick-edit')) editQuickBookmark(results[index]);
+    else activateResult(index,event);
   });
   closeBtn.onclick = dismiss;
-  if (bookmarkBtn) bookmarkBtn.onclick = async () => {
-    if (!overlayPort) return;
+  if (bookmarkBtn) bookmarkBtn.onclick = () => editQuickBookmark();
+
+  async function editQuickBookmark(result) {
+    if (opening) return;
+    opening = true;
     try {
-      const [tab] = await chrome.tabs.query({active:true, currentWindow:true});
-      if (!Core.safeUrl(tab.url)) return showQuickToast(t('pageUnavailable'),true);
-      await chrome.tabs.create({windowId:tab.windowId, url:chrome.runtime.getURL(`index.html?bookmarkTab=${tab.id}`)});
-      dismiss();
-    } catch { showQuickToast(t('pageUnavailable'),true); }
-  };
+      const [page, settings] = await Promise.all([
+        result || chrome.runtime.sendMessage({type:'quick-page'}), Store.settings()
+      ]);
+      if (!page) return showQuickToast(t('pageUnavailable'),true);
+      const matches = result ? [result] : items.filter(item => item.url === page.url);
+      const saved = await quickEditor(page,matches,library,settings || {});
+      if (!saved) return;
+      if (!result) return dismiss();
+      displayLibrary(await Store.load());
+      const index = results.findIndex(item => item.id === result.id);
+      if (index >= 0) select(index);
+      showQuickToast(t('bookmarkUpdated'));
+    } catch (error) {
+      showQuickToast(error.message,true);
+    } finally {
+      opening = false;
+      input.focus({preventScroll:true});
+    }
+  }
   if (embedded) {
     window.addEventListener('message', async event => {
       if (event.source !== parent || event.data?.type !== 'opentag-quick' || !event.ports[0] || overlayPort) return;
@@ -288,3 +328,78 @@ const QuickSearch = (() => {
   }
   return { show, applyOpacity, applyI18n, newTabModifier };
 })();
+
+function quickEditor(page, matches, library, config) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'quick-editor';
+  dialog.setAttribute('aria-labelledby','quick-editor-title');
+  document.body.append(dialog);
+  const controller = new AbortController();
+  const context = page.context;
+  function renderEditor(item) {
+    const locked = item?.readOnly ? 'disabled' : '';
+    const folders = locked ? [option(item.parentId,item.folder)] : library.folders.map(folder => option(folder.id,folder.path,item?.parentId));
+    const categories = library.categories.map(name => option(name,I18n.cat(name),item?.category));
+    const ai = config.remote && !config.keyUnavailable;
+    dialog.innerHTML = `<form>
+      <div class="modal-body stack">
+        <div class="inline">
+          <strong id="quick-editor-title">${esc(t(item ? 'quickEditSaved' : 'bookmarkCurrentPage'))}</strong>
+          <span class="muted truncate" title="${esc(page.url)}">${esc(page.url)}</span>
+        </div>
+        ${matches.length > 1 ? `<label>${esc(t('quickSavedCopies'))}<select class="field" name="copy">${matches.map(entry => option(entry.id,entry.folder + ' · ' + entry.title,item.id)).join('')}</select></label>` : ''}
+        ${locked ? `<p class="hint">${esc(t('readOnlyHint'))}</p>` : ''}
+        ${input(t('fieldTitle'),'title',item?.title ?? page.title,locked)}
+        <div class="quick-fields">
+          <label>${esc(t('browserFolder'))}<select class="field" required name="parentId" ${locked}>${folders.join('')}</select></label>
+          <label>${esc(t('category'))}<select class="field" name="category">${option('',t('uncategorized'))}${categories.join('')}</select></label>
+        </div>
+        ${input(t('tags'),'tags',(item?.tags || []).join(I18n.isEn() ? ', ' : '，'),`placeholder="${esc(t('tagsPlaceholder'))}"`)}
+        <label>${esc(t('note'))}<textarea rows="2" class="field" name="note" placeholder="${esc(t('notePlaceholder'))}">${esc(item?.note ?? context?.note)}</textarea></label>
+        <div class="inline">
+          <button class="tool accent" type="button" id="page-local">${esc(t('pageLocalTags'))}</button>
+          ${ai ? `<button class="tool accent" type="button" id="page-ai">${icon('sparkles',15)}${esc(t('pageAiTags'))}</button>` : ''}
+        </div>
+        ${context?.excerpt ? `<details class="muted"><summary>${esc(t('capturedPage'))}</summary>${esc(context.excerpt)}</details>` : ''}
+        <div role="alert"></div>
+      </div>
+      <div class="modal-foot">
+        ${check(t('markStar'),'star',item?.star)}
+        <button class="btn secondary" type="button">${esc(t('cancel'))}</button>
+        <button class="btn primary" type="submit">${esc(t(item ? 'saveChanges' : 'addBookmark'))}</button>
+      </div></form>`;
+    const form = dialog.querySelector('form');
+    const fields = form.elements;
+    if (fields.copy) fields.copy.onchange = () => renderEditor(matches.find(entry => entry.id === fields.copy.value));
+    form.querySelector('.secondary').onclick = () => dialog.close();
+    const suggest = bindPageSuggestions(form,page,{signal:controller.signal, library, config, id:item?.id});
+    const prefill = !item && (config.autoTag || (config.remote ? 'remote' : 'local')) === 'local';
+    if (prefill) suggest(false);
+    const initialTags = fields.tags.value, initialCategory = fields.category.value;
+    form.onsubmit = async event => {
+      event.preventDefault();
+      setBusy(event.submitter,true);
+      try {
+        await Store.edit(item, {
+          url:page.url, title:fields.title.value.trim() || (item ? '' : Core.host(page.url)), parentId:fields.parentId.value
+        }, {
+          tags:Core.tags(fields.tags.value), category:fields.category.value, note:fields.note.value.trim(), star:fields.star.checked,
+          ...(prefill && initialTags === fields.tags.value && initialCategory === fields.category.value && {autoTagged:true})
+        });
+        dialog.close('saved');
+      } catch (error) {
+        form.querySelector('[role=alert]').textContent = error.message;
+        setBusy(event.submitter,false);
+      }
+    };
+  }
+  renderEditor(matches[0]);
+  dialog.showModal();
+  return new Promise(resolve => {
+    dialog.onclose = () => {
+      controller.abort();
+      dialog.remove();
+      resolve(dialog.returnValue === 'saved');
+    };
+  });
+}

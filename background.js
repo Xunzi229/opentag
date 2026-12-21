@@ -89,6 +89,10 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     respond(allowed);
     return;
   }
+  if (message?.type === 'quick-page') {
+    Store.pageForBookmark(sender.tab).then(respond, () => respond(null));
+    return true;
+  }
   const incognito = sender.tab?.incognito ?? false;
   const windowId = sender.tab?.windowId;
   if (message?.type === 'quick-open-urls') {

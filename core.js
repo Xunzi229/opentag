@@ -143,6 +143,45 @@ const Core = (() => {
     });
   }
 
+  function highlightRanges(value, query, tag = false) {
+    if (!query || !value) return [];
+    const text = value.toLowerCase();
+    const ranges = [];
+    for (const {term, tagOnly, match} of searchTerms(query)) {
+      if (tagOnly) {
+        if (tag && match(text)) return [[0, value.length]];
+        continue;
+      }
+      const first = text.indexOf(term);
+      if (first >= 0) {
+        for (let i = first; i >= 0; i = text.indexOf(term, i + term.length)) {
+          ranges.push([i, i + term.length]);
+        }
+        continue;
+      }
+      if (!match(text)) continue;
+      const { full, initials, starts } = reading(text);
+      const spelling = term.replaceAll('ü', 'v');
+      // 拼音按 Unicode 字符分段，切分原文时需要 UTF-16 偏移量。
+      const offsets = [0];
+      for (const char of text) offsets.push(offsets.at(-1) + char.length);
+      starts.forEach((offset, i) => {
+        if (initials.startsWith(spelling, i)) ranges.push([offsets[i], offsets[i + spelling.length]]);
+        if (!full.startsWith(spelling, offset)) return;
+        let end = i + 1;
+        while (end < starts.length && starts[end] < offset + spelling.length) end++;
+        ranges.push([offsets[i], offsets[end]]);
+      });
+    }
+    const merged = [];
+    for (const range of ranges.sort((a, b) => a[0] - b[0])) {
+      const last = merged.at(-1);
+      if (last && last[1] >= range[0]) last[1] = Math.max(last[1], range[1]);
+      else merged.push(range);
+    }
+    return merged;
+  }
+
   function previewTags(labels, query, limit) {
     if (!query || labels.length <= limit) return labels.slice(0, limit);
     const terms = searchTerms(query);
@@ -177,18 +216,19 @@ const Core = (() => {
       )));
     });
     if (sort === 'quick') {
-      const needle = query.trim().toLowerCase();
-      const exact = textMatcher(needle, true);
-      const score = item => {
-        if (!needle) return 0;
-        const title = item.title.toLowerCase();
+      const keywords = terms.filter(term => !term.tagOnly).map(({term}) => ({needle:term, exact:textMatcher(term, true)}));
+      const score = (item, title, {needle, exact}) => {
         if (title === needle || item.host === needle) return 4;
         if (title.startsWith(needle) || item.host.startsWith(needle)) return 3;
         if (item.tags.some(exact) || exact(item.category) || exact(title)) return 2;
         return title.includes(needle) || item.host.includes(needle) ? 1 : 0;
       };
       const now = Date.now();
-      const scores = new Map(found.map(item => [item, { match: score(item), usage: usageScore(item, now) }]));
+      const scores = new Map(found.map(item => {
+        const title = keywords.length ? item.title.toLowerCase() : '';
+        const match = keywords.reduce((sum, keyword) => sum + score(item, title, keyword), 0);
+        return [item, { match, usage: usageScore(item, now) }];
+      }));
       return found.sort((left,right) => {
         const first = scores.get(left), second = scores.get(right);
         return second.match - first.match || second.usage - first.usage ||
@@ -287,5 +327,5 @@ const Core = (() => {
     return {category, tags: labels};
   }
 
-  return { categories, host, safeUrl, tags, nameKey, validName, mergeTags, labelCounts, tagSpelling, duplicates, markdown, textMatcher, folderMatcher, inSelectedTree, previewTags, search, learningIndex, localSuggestion };
+  return { categories, host, safeUrl, tags, nameKey, validName, mergeTags, labelCounts, tagSpelling, duplicates, markdown, textMatcher, folderMatcher, inSelectedTree, previewTags, highlightRanges, search, learningIndex, localSuggestion };
 })();

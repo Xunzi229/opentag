@@ -1,54 +1,9 @@
-async function confirmAI(settings, purpose, signal, count, excerpt) {
-  const target = purpose === 'models' ? AI.apiUrl(settings, 'models') : AI.endpoint(settings);
-  const domain = `${target.protocol}//${target.hostname.toLowerCase()}`;
-  const once = purpose === 'audit' || purpose === 'capture';
-  if (!once && (await Store.aiConsents()).includes(domain) && await AI.hasAccess(target)) return !signal.aborted;
-  if (signal.aborted) return false;
-  const fields = t('consentFieldsBase') + (settings.useFolderContext ? t('consentFieldsFolder') : '');
-  const notices = {
-    models: t('noticeModels'),
-    test: t('noticeTest'),
-    manual: t('noticeManual', { count, fields }),
-    capture: t('noticeCapture', { fields }),
-    audit: t('noticeAudit', { count }),
-    auto: t('noticeAuto', { fields })
-  };
-  const dialog = document.createElement('dialog');
-  dialog.setAttribute('aria-labelledby','consent-heading');
-  dialog.innerHTML = `<form method="dialog"><div class="modal-body stack">
-    <h2 id="consent-heading">${esc(purpose === 'auto' ? t('confirmAutoTitle') : t('confirmSendTitle'))}</h2>
-    <div class="hint">${esc(t('recipient'))}<strong>${esc(domain)}</strong></div>
-    <p>${esc(notices[purpose])}</p>
-    ${excerpt ? `<p class="hint">${esc(excerpt)}</p>` : ''}
-    <p class="muted">${settings.key ? esc(t('consentKeyNote')) : ''}${esc(t('consentDataNote'))}<a class="accent" href="docs/privacy.html" target="_blank" rel="noopener noreferrer">${esc(t('privacyPolicyShort'))}</a></p>
-    <p class="muted">${esc(t(once ? 'consentSingleUse' : 'consentOnceDomain'))}</p>
-    </div><div class="modal-foot"><button class="btn secondary" autofocus>${esc(t('cancel'))}</button>
-    <button class="btn primary" value="allow">${esc(purpose === 'auto' ? t('agreeAndEnable') : t('agreeAndSend'))}</button></div></form>`;
-  document.body.append(dialog);
-  const cancel = () => dialog.close();
-  signal.addEventListener('abort', cancel);
-  try {
-    const approved = await new Promise((resolve, reject) => {
-      dialog.onclose = () => { if (dialog.returnValue !== 'allow') resolve(false); };
-      dialog.onsubmit = event => {
-        if (event.submitter?.value === 'allow') AI.authorize(target).then(() => resolve(!signal.aborted), reject);
-      };
-      dialog.showModal();
-    });
-    if (approved && !once) await Store.grantAiConsent(domain);
-    return approved && !signal.aborted;
-  } finally {
-    signal.removeEventListener('abort', cancel);
-    dialog.remove();
-  }
-}
-
 function folderContextOption(enabled, scope) {
   return `<div>${check(t('folderContextLabel'),'useFolderContext',enabled)}
     <p class="muted">${esc(t('folderContextDesc', { scope }))}</p></div>`;
 }
 
-function aiSettings(initialSection) {
+function aiSettings(initialSection, resumeTagging) {
   const section = ['general', 'ai', 'quick', 'backup'].includes(initialSection) ? initialSection : 'ai';
   const setupAI = initialSection === 'setupAI';
   const local = !config.remote && !setupAI;
@@ -170,7 +125,7 @@ function aiSettings(initialSection) {
         </div>
       </div>
     </div>`, {
-    label: t('saveSettings'), cancel: t('close'), wide:true,
+    label: t(resumeTagging ? 'tagSaveReturn' : 'saveSettings'), cancel: t('close'), wide:true,
     async submit(values, fields, signal) {
       const settings = readSettings(values);
       if (settings.remote && config.keyUnavailable && !settings.key && settings.endpoint === config.endpoint) {
@@ -184,6 +139,7 @@ function aiSettings(initialSection) {
       if (signal.aborted) return;
       await Store.settings(settings);
       await refresh();
+      if (resumeTagging && !signal.aborted) return resumeTagging();
       if (!settings.remote) form.elements.key.value = '';
       const forget = $('#forget-models');
       if (forget) forget.hidden = !(await Store.aiConsents()).length;
@@ -306,7 +262,7 @@ function aiSettings(initialSection) {
       if (typeof ShortcutSettings !== 'undefined' && ShortcutSettings.refresh) ShortcutSettings.refresh();
       renderNav();
       render();
-      aiSettings('general');
+      aiSettings('general', resumeTagging);
     };
   }
   const sections = $$('.settings-menu button');
@@ -519,8 +475,31 @@ async function testConnection(value, button) {
   } finally { setBusy(button,false); }
 }
 
-function startTagging(value, button, item) {
-  const items = item ? [item] : selected.size ? selectedItems() : visible;
+function taggingComparison(item, local, ai) {
+  function result(label, suggestion, style) {
+    const category = I18n.cat(suggestion.category) || t('uncategorized');
+    return `<div class="${style}">
+      <strong>${esc(t(label))}</strong> · ${esc(category)}
+      <div class="inline">${suggestion.tags.map(tag => `<span class="chip">#${esc(tag)}</span>`).join('')}</div>
+      ${suggestion.note ? `<p>${esc(suggestion.note)}</p>` : ''}
+    </div>`;
+  }
+  return `<div class="preview stack tag-comparison">
+    <div class="row">${siteIcon(item)}${details(item)}</div>
+    ${result('tagLocalResult', local, 'muted')}
+    ${result('tagAiResult', ai, 'hint')}
+  </div>`;
+}
+
+function taggingExample() {
+  const item = {title:'GitHub - microsoft/playwright', host:'github.com'};
+  const local = Core.localSuggestion(item, Core.categories);
+  return `<details class="hint tag-example"><summary class="accent">${esc(t('aiExample'))}</summary>
+    <p>${esc(t('aiExampleHint'))}</p>
+    ${taggingComparison(item, local, {category:local.category, tags:Core.tags(t('aiExampleTags')), note:t('aiExampleNote')})}</details>`;
+}
+
+function startTagging(items, selectedOnly, draft = {}) {
   if (!items.length) return notify(t('noBookmarksToTag'));
   const settings = {...config};
   const hasPending = items.some(record => !record.tags.length);
@@ -528,52 +507,111 @@ function startTagging(value, button, item) {
   const engine = remote ? t('engineRemoteLabel', { model: settings.model }) : t('engineLocalLabel');
   const explanation = remote ? t('tagExplainRemote', { origin: AI.endpoint(settings).origin }) : t('tagExplainLocal');
   const notice = esc(t('tagPreviewNotice', { explanation }));
+  const configure = `<button type="button" id="tag-settings" class="${remote ? 'tool accent' : 'btn primary compact'}">
+    ${icon('settings')}${esc(t(remote ? 'settings' : settings.keyUnavailable ? 'aiReconnectButton' : 'aiSetupButton'))}</button>`;
   const form = show(t('aiTagging'), `
     ${remote ? `
-      <div class="inline"><strong class="grow">${esc(engine)}</strong>${action('settings',t('settings'),'settings','tool accent')}</div>
+      <div class="inline"><strong class="grow">${esc(engine)}</strong>${configure}</div>
       <p class="hint">${notice}</p>` : `
       <div class="ai-setup">
         <div>
           <strong>${icon('sparkles',18)}${esc(t(settings.keyUnavailable ? 'modeKeyMissing' : 'aiSetupTitle'))}</strong>
           <p>${esc(t(settings.keyUnavailable ? 'keyUnavailableHint' : 'aiSetupHint'))}</p>
         </div>
-        ${action('settings',t(settings.keyUnavailable ? 'aiReconnectButton' : 'aiSetupButton'),'settings','btn primary compact','setupAI')}
+        ${configure}
       </div>
+      ${taggingExample()}
       <div><strong>${esc(engine)}</strong><p class="muted">${notice}</p></div>`}
     ${state.folderRules.size ? `<div class="muted">${esc(t('currentLocation', { locations: selectedLocations().map(folder => folder.name).join(I18n.isEn() ? ', ' : '、') }))}</div>` : ''}
     ${items.length > 1 ? `<label>${esc(t('narrowByFolder'))}${folderInput()}</label>` : folderLine(items[0])}
     <label>${esc(t('tagScope'))}<select name="scope" class="field"></select></label>
-    ${remote ? `${folderContextOption(settings.useFolderContext, t('folderContextScopeTask'))}
-      <label>${esc(t('extraPromptLabel'))}<textarea class="field" name="extraPrompt" rows="2" maxlength="1000" placeholder="${esc(t('extraPromptPlaceholder'))}"></textarea></label>
+    ${remote ? `${folderContextOption(draft.useFolderContext ?? settings.useFolderContext, t('folderContextScopeTask'))}
+      <label>${esc(t('extraPromptLabel'))}<textarea class="field" name="extraPrompt" rows="2" maxlength="1000" placeholder="${esc(t('extraPromptPlaceholder'))}">${esc(draft.extraPrompt)}</textarea></label>
       <p class="muted">${esc(t('extraPromptHint', { policy: settings.allowNewCategories === false ? t('existingCategoriesOnly') : t('canSuggestCategories') }))}</p>` : ''}
-    ${check(t('keepTagsLabel'),'keepTags',true)}
-    ${check(t('keepCategoryLabel'),'keepCategory',true)}
-    ${remote ? check(t('generateNotesLabel'),'notes',true) : ''}`, {
+    ${check(t('keepTagsLabel'),'keepTags',draft.keepTags ?? true)}
+    ${check(t('keepCategoryLabel'),'keepCategory',draft.keepCategory ?? true)}
+    ${remote ? check(t('generateNotesLabel'),'notes',draft.notes ?? true) : ''}`, {
     label: remote ? t('startAiTagging') : t('startLocalTagging'),
+    extra: remote ? '<button type="button" class="btn secondary accent" id="try-ai"></button><span class="grow"></span>' : '',
     async submit(values, fields, signal) {
-      const matches = Core.folderMatcher(values.folderQuery || '');
-      const targets = items.filter(record => matches(record.folder) && (values.scope !== 'pending' || !record.tags.length));
       if (!targets.length) throw new Error(t('noTargetsInScope'));
-      const task = {...settings,remote,extraPrompt:values.extraPrompt,useFolderContext:!!values.useFolderContext};
+      const task = taskSettings(values);
       if (remote && !await confirmAI(task,'manual',signal,targets.length)) return;
-      if (signal.aborted) return;
       await runTagging(targets, task, values);
     }
   });
-  const scope = form.elements.scope;
+  const {scope, folderQuery} = form.elements;
+  const trial = $('#try-ai');
+  let targets;
+  function currentOptions() {
+    const values = Object.fromEntries(new FormData(form));
+    for (const field of form.querySelectorAll('[type=checkbox]')) values[field.name] = field.checked;
+    return values;
+  }
+  $('#tag-settings').onclick = () => {
+    const values = currentOptions();
+    aiSettings(remote ? 'ai' : 'setupAI', () => startTagging(items,selectedOnly,values));
+  };
+  function taskSettings(values) {
+    return {...settings,remote,extraPrompt:values.extraPrompt,useFolderContext:!!values.useFolderContext};
+  }
   function updateRange(matches) {
     const filtered = items.filter(record => matches(record.folder));
-    const pending = filtered.filter(record => !record.tags.length).length;
-    const current = scope.value || (hasPending ? 'pending' : 'all');
+    const pending = filtered.filter(record => !record.tags.length);
+    const current = scope.value || draft.scope || (hasPending ? 'pending' : 'all');
     const allowPending = hasPending && items.some(record => record.tags.length);
-    scope.innerHTML = (allowPending ? option('pending',t('scopePendingOnly', { count: pending }),current) : '') +
-      option('all',t(selected.size || item ? 'scopeSelected' : 'scopeCurrent', { count: filtered.length }),current);
+    scope.innerHTML = (allowPending ? option('pending',t('scopePendingOnly', { count: pending.length }),current) : '') +
+      option('all',t(selectedOnly ? 'scopeSelected' : 'scopeCurrent', { count: filtered.length }),current);
+    scope.onchange = () => {
+      targets = scope.value === 'pending' ? pending : filtered;
+      if (trial) {
+        trial.disabled = !targets.length;
+        trial.textContent = t('tagTry', {count:Math.min(3,targets.length)});
+      }
+    };
+    scope.onchange();
   }
-  if (items.length > 1) bindFolderSearch(form,updateRange);
-  else updateRange(() => true);
+  if (folderQuery) {
+    folderQuery.value = draft.folderQuery || '';
+    bindFolderSearch(form,updateRange);
+  } else updateRange(() => true);
+  if (trial) trial.onclick = () => {
+    const values = currentOptions();
+    tryTagging(targets,taskSettings(values),values,() => startTagging(items,selectedOnly,values));
+  };
 }
 
-async function runTagging(items, settings, options) {
+async function tryTagging(items, settings, options, back) {
+  const sample = items.slice(0,3);
+  const titles = sample.map(item => item.title || item.host).join(' · ');
+  let signal = controller.signal;
+  try {
+    if (!await confirmAI(settings,'trial',signal,sample.length,titles)) return;
+    show(t('aiTagging'), `<p>${esc(t('generatingTags'))}</p><progress></progress>`, {extra:'<span></span>',cancel:t('cancelTask')});
+    signal = controller.signal;
+    const answers = await AI.suggest(settings,sample,library.categories,signal);
+    if (signal.aborted) return;
+    const learn = Core.learningIndex(library.items);
+    const remaining = items.length - sample.length;
+    show(t('aiTagging'), `
+      <p class="hint">${esc(t('tagTrialResult',{count:sample.length,total:items.length}))}</p>
+      ${sample.map((item,i) => taggingComparison(item,Core.localSuggestion(item,library.categories,learn),answers[i])).join('')}`, {
+      wide:true, label:remaining ? t('tagContinue',{total:items.length}) : t('tagReview'),
+      extra:`<button type="button" class="tool accent" id="tag-back">${esc(t('tagBack'))}</button><span class="grow"></span>`,
+      async submit(_, fields, signal) {
+        if (remaining && !await confirmAI(settings,'manual',signal,remaining)) return;
+        await runTagging(items,settings,options,answers);
+      }
+    });
+    $('#tag-back').onclick = back;
+  } catch (error) {
+    if (signal.aborted) return;
+    back();
+    report(error);
+  }
+}
+
+async function runTagging(items, settings, options, trialAnswers) {
   show(t('generatingTags'), `<p id="progress"></p><progress value="0"></progress><p class="muted">${esc(t('keepOpenHint'))}</p>`, {extra: '<span></span>', cancel:t('cancelTask')});
   const signal = controller.signal;
   const proposals = [];
@@ -584,13 +622,14 @@ async function runTagging(items, settings, options) {
   const localIndex = settings.remote ? null : Core.learningIndex(library.items);
   const size = settings.remote ? 8 : 100;
   let warning = '';
-  for (let offset = 0; offset < items.length; offset += size) {
+  for (let offset = 0; offset < items.length;) {
     if (signal.aborted) return;
-    const batch = items.slice(offset, offset + size);
+    const saved = offset === 0 && trialAnswers;
+    const batch = items.slice(offset, offset + (saved ? saved.length : size));
     $('#progress').textContent = t('progressText', { done: offset, total: items.length });
     $('progress').value = offset / items.length;
     try {
-      const answers = settings.remote ? await AI.suggest(settings,batch,[...names],signal,context) : batch.map(item => Core.localSuggestion(item,existing,localIndex));
+      const answers = saved || (settings.remote ? await AI.suggest(settings,batch,[...names],signal,context) : batch.map(item => Core.localSuggestion(item,existing,localIndex)));
       batch.forEach((item, index) => {
         const answer = answers[index];
         const category = (options.keepCategory && item.category) || answer.category || item.category;
@@ -604,6 +643,7 @@ async function runTagging(items, settings, options) {
       warning = error.message;
       break;
     }
+    offset += batch.length;
     await new Promise(resolve => setTimeout(resolve, 0));
   }
   if (signal.aborted) return;
@@ -759,4 +799,9 @@ async function manageTabs() {
   };
 }
 
-Object.assign(actions, {settings:aiSettings, test:testConnection, ai:startTagging, tabs:manageTabs});
+Object.assign(actions, {
+  settings: section => aiSettings(section), test:testConnection, tabs:manageTabs,
+  ai(value, button, item) {
+    startTagging(item ? [item] : selected.size ? selectedItems() : visible, !!item || selected.size > 0);
+  }
+});

@@ -1,7 +1,4 @@
-const input = (label, name, value = '', attrs = '') => `<label>${label}<input class="field" name="${name}" value="${esc(value)}" ${attrs}></label>`;
-const option = (value, label, current) => `<option value="${esc(value)}" ${value === current ? 'selected' : ''}>${esc(label)}</option>`;
 const categories = (current = '', batch = false) => `<select name="category" class="field">${batch ? option('',t('keepUnchanged'),'') : ''}${option(batch ? 'clear' : '',t('uncategorized'),current)}${library.categories.map(name => option(batch ? 'cat:' + name : name,I18n.cat(name),current)).join('')}</select>`;
-const check = (label, name, checked = false, value = 'on') => `<label class="inline"><input type="checkbox" name="${name}" value="${esc(value)}" ${checked ? 'checked' : ''}>${esc(label)}</label>`;
 const selectedItems = () => visible.filter(item => selected.has(item.id));
 const details = item => `<div class="grow"><strong class="truncate">${esc(item.title || item.url)}</strong><div class="muted truncate">${esc(item.host || item.url)}</div>${item.folder ? folderLine(item) : ''}</div>`;
 let controller;
@@ -51,56 +48,20 @@ async function done(message, clear = false) {
   notify(message);
 }
 
-// 在用户选择的网页中执行，不能引用扩展页面的变量。
-function readPageContext(url) {
-  if (location.href !== url) return;
-  function clean(text) {
-    return text.replace(/(?:(?:[a-z][\w+.-]*:)?\/\/|www\.)[^\s，。；！？、]+/gi, address => {
-      try { return new URL(/^www\./i.test(address) ? 'https://' + address : address, location.href).hostname; }
-      catch { return ''; }
-    }).replace(/\s+/g, ' ').trim().slice(0,400);
-  }
-  function visibleText(root, range) {
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    let text = '';
-    for (let node = root; node && text.length < 400; node = walker.nextNode()) {
-      if (node.nodeType !== Node.TEXT_NODE || (range && !range.intersectsNode(node))) continue;
-      const parent = node.parentElement;
-      if (parent.isContentEditable || parent.closest('script,style,noscript,textarea,select,[hidden],[aria-hidden=true]') ||
-          !parent.checkVisibility({checkOpacity:true, checkVisibilityCSS:true})) continue;
-      const start = node === range?.startContainer ? range.startOffset : 0;
-      const end = node === range?.endContainer ? range.endOffset : node.length;
-      text += node.data.slice(start, Math.min(end, start + 400 - text.length));
-    }
-    return clean(text);
-  }
-  const selection = window.getSelection();
-  const range = selection?.rangeCount && !selection.isCollapsed && selection.getRangeAt(0);
-  const quote = range ? visibleText(range.commonAncestorContainer,range) : '';
-  let heading = '';
-  for (const node of document.querySelectorAll('h1')) {
-    heading = visibleText(node);
-    if (heading) break;
-  }
-  const description = clean(document.querySelector('meta[name="description" i]')?.content || '');
-  const og = clean(document.querySelector('meta[property="og:description" i]')?.content || '');
-  const excerpt = [...new Set([quote,heading,description,og].filter(Boolean))].join(' · ').slice(0,400);
-  return {excerpt, note:quote || description || og || heading};
-}
-
 async function bookmarkPage(tab) {
-  if (!Core.safeUrl(tab.url)) throw new Error(t('pageUnavailable'));
-  let context;
-  if (config.capturePage !== false) {
-    const [injection] = await chrome.scripting.executeScript({
-      target:{tabId:tab.id}, func:readPageContext, args:[tab.url]
-    }).catch(() => []);
-    context = injection?.result;
-  }
-  editBookmark(null,tab,context);
+  const page = await Store.pageForBookmark(tab);
+  const matches = library.items.filter(item => item.url === page.url);
+  if (!matches.length) return editBookmark(null,page);
+  show(t('pageAlreadySaved'), `
+    <p class="hint">${esc(t('pageAlreadySaved'))}</p>
+    ${matches.map(item => `<div class="row">${details(item)}${action('edit',t('editBookmark'),'pencil','tool accent',item.id)}</div>`).join('')}`, {
+    label:t('saveAnotherBookmark'),
+    submit() { editBookmark(null,page); }
+  });
 }
 
-function editBookmark(item, source = item, context) {
+function editBookmark(item, source = item) {
+  const context = source?.context;
   const initial = state.page.startsWith('cat:') ? state.page.slice(4) : '';
   const locked = item?.readOnly ? 'disabled' : '';
   const folderList = library.folders.map(folder => option(folder.id,folder.path,item?.parentId)).join('');
@@ -132,43 +93,8 @@ function editBookmark(item, source = item, context) {
       await done(item ? t('bookmarkUpdated') : automatic ? t('bookmarkAddedAuto') : t('bookmarkAdded'), !item);
     }
   });
-  if (context?.excerpt) bindPageSuggestions(form,source.url,context.excerpt,controller.signal);
+  if (context?.excerpt) bindPageSuggestions(form,source,{signal:controller.signal, library, config});
   if (!locked) form.elements.url.focus();
-}
-
-function bindPageSuggestions(form, url, excerpt, signal) {
-  const fields = form.elements;
-  const buttons = form.querySelectorAll('#page-local, #page-ai');
-  for (const button of buttons) button.onclick = async () => {
-    if (fields.url.value.trim() !== url) return report(new Error(t('captureUrlChanged')));
-    const parentId = fields.parentId.value;
-    const page = {title:fields.title.value, host:Core.host(url), parentId, excerpt,
-      folder:fields.parentId.selectedOptions[0].textContent};
-    const settings = {...config, allowNewCategories:false, usePageContext:true};
-    const save = form.querySelector('[type=submit]');
-    $('#error').textContent = '';
-    save.disabled = true;
-    for (const entry of buttons) entry.disabled = true;
-    try {
-      let answer;
-      if (button.id === 'page-ai') {
-        if (!await confirmAI(settings,'capture',signal,1,excerpt)) return;
-        [answer] = await AI.suggest(settings,[page],library.categories,signal);
-      } else {
-        answer = Core.localSuggestion(page,library.categories,Core.learningIndex(library.items));
-      }
-      if (signal.aborted) return;
-      const tags = Core.mergeTags(Core.tags(fields.tags.value),answer.tags.map(Core.tagSpelling(library.items)));
-      fields.tags.value = tags.join(I18n.isEn() ? ', ' : '，');
-      fields.category.value ||= answer.category;
-      fields.note.value ||= answer.note || '';
-    } catch (error) {
-      if (!signal.aborted) report(error);
-    } finally {
-      save.disabled = false;
-      for (const entry of buttons) entry.disabled = false;
-    }
-  };
 }
 
 function exportMarkdown() {
