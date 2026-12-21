@@ -511,7 +511,7 @@ function startTagging(items, selectedOnly, draft = {}) {
     ${icon('settings')}${esc(t(remote ? 'settings' : settings.keyUnavailable ? 'aiReconnectButton' : 'aiSetupButton'))}</button>`;
   const form = show(t('aiTagging'), `
     ${remote ? `
-      <div class="inline"><strong class="grow">${esc(engine)}</strong>${configure}</div>
+      <div class="inline tag-model"><strong class="grow">${esc(engine)}</strong>${configure}</div>
       <p class="hint">${notice}</p>` : `
       <div class="ai-setup">
         <div>
@@ -523,14 +523,20 @@ function startTagging(items, selectedOnly, draft = {}) {
       ${taggingExample()}
       <div><strong>${esc(engine)}</strong><p class="muted">${notice}</p></div>`}
     ${state.folderRules.size ? `<div class="muted">${esc(t('currentLocation', { locations: selectedLocations().map(folder => folder.name).join(I18n.isEn() ? ', ' : '、') }))}</div>` : ''}
-    ${items.length > 1 ? `<label>${esc(t('narrowByFolder'))}${folderInput()}</label>` : folderLine(items[0])}
-    <label>${esc(t('tagScope'))}<select name="scope" class="field"></select></label>
+    <div class="stack field-pair">
+      ${items.length > 1 ? `<label>${esc(t('narrowByFolder'))}${folderInput()}</label>` : folderLine(items[0])}
+      <label>${esc(t('tagScope'))}<select name="scope" class="field"></select></label>
+    </div>
     ${remote ? `${folderContextOption(draft.useFolderContext ?? settings.useFolderContext, t('folderContextScopeTask'))}
-      <label>${esc(t('extraPromptLabel'))}<textarea class="field" name="extraPrompt" rows="2" maxlength="1000" placeholder="${esc(t('extraPromptPlaceholder'))}">${esc(draft.extraPrompt)}</textarea></label>
-      <p class="muted">${esc(t('extraPromptHint', { policy: settings.allowNewCategories === false ? t('existingCategoriesOnly') : t('canSuggestCategories') }))}</p>` : ''}
-    ${check(t('keepTagsLabel'),'keepTags',draft.keepTags ?? true)}
-    ${check(t('keepCategoryLabel'),'keepCategory',draft.keepCategory ?? true)}
-    ${remote ? check(t('generateNotesLabel'),'notes',draft.notes ?? true) : ''}`, {
+      <div class="tag-prompt">
+        <label>${esc(t('extraPromptLabel'))}<textarea class="field" name="extraPrompt" rows="2" maxlength="1000" placeholder="${esc(t('extraPromptPlaceholder'))}">${esc(draft.extraPrompt)}</textarea></label>
+        <p class="muted">${esc(t('extraPromptHint', { policy: settings.allowNewCategories === false ? t('existingCategoriesOnly') : t('canSuggestCategories') }))}</p>
+      </div>` : ''}
+    <div class="mode-options">
+      ${check(t('keepTagsLabel'),'keepTags',draft.keepTags ?? true)}
+      ${check(t('keepCategoryLabel'),'keepCategory',draft.keepCategory ?? true)}
+      ${remote ? check(t('generateNotesLabel'),'notes',draft.notes ?? true) : ''}
+    </div>`, {
     label: remote ? t('startAiTagging') : t('startLocalTagging'),
     extra: remote ? '<button type="button" class="btn secondary accent" id="try-ai"></button><span class="grow"></span>' : '',
     async submit(values, fields, signal) {

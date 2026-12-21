@@ -16,7 +16,7 @@ function mountQuickOverlay(url, token, opacity = 50, theme = 'auto') {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(`
       :host { all: initial !important; position: fixed !important; color-scheme: ${scheme}; }
-      dialog { position: fixed; inset: 0; margin: auto; width: min(820px, 94vw); height: min(550px, 90dvh);
+      dialog { position: fixed; inset: 0; margin: auto; width: min(880px, 94vw); height: min(550px, 90dvh);
         max-width: none; max-height: none; padding: 0; border: 0; border-radius: 18px; overflow: hidden;
         color-scheme: ${scheme}; background: ${surface};
         ${blur ? `backdrop-filter: blur(${blur}px) saturate(160%); -webkit-backdrop-filter: blur(${blur}px) saturate(160%);` : ''}

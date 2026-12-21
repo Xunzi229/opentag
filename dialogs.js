@@ -69,8 +69,10 @@ function editBookmark(item, source = item) {
     ${locked ? `<p class="hint">${esc(t('readOnlyHint'))}</p>` : ''}
     ${input(t('fieldUrl'),'url',source?.url,`required type="url" placeholder="https://example.com" ${locked}`)}
     ${input(t('fieldTitle'),'title',source?.title,`placeholder="${esc(t('titlePlaceholder'))}" ${locked}`)}
-    <label>${esc(t('browserFolder'))}<select class="field" required name="parentId" ${locked}>${folderList}</select></label>
-    <label>${esc(t('category'))}${categories(item?.category ?? initial)}</label>
+    <div class="stack field-pair">
+      <label>${esc(t('browserFolder'))}<select class="field" required name="parentId" ${locked}>${folderList}</select></label>
+      <label>${esc(t('category'))}${categories(item?.category ?? initial)}</label>
+    </div>
     ${input(t('tags'),'tags',(item?.tags || state.filters).join(I18n.isEn() ? ', ' : '，'),`placeholder="${esc(t('tagsPlaceholder'))}"`)}
     <label>${esc(t('note'))}<textarea rows="2" class="field" name="note" placeholder="${esc(t('notePlaceholder'))}">${esc(item?.note || context?.note)}</textarea></label>
     ${context?.excerpt ? `<div class="hint">

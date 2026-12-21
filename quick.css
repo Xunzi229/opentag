@@ -8,7 +8,7 @@ html.quick-embedded, html.quick-embedded body, html.quick-embedded .quick-panel 
   font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 dialog.quick-panel {
-  width: min(820px, 94vw); max-height: min(550px, 92dvh); border-radius: 19px;
+  width: min(880px, 94vw); max-height: min(550px, 92dvh); border-radius: 19px;
   background: rgb(255 255 255 / var(--quick-bg-alpha, 0.5));
   backdrop-filter: blur(var(--quick-bg-blur, 20px)) saturate(160%);
   -webkit-backdrop-filter: blur(var(--quick-bg-blur, 20px)) saturate(160%);
@@ -106,13 +106,11 @@ dialog.quick-panel {
 .quick-edit { visibility: hidden; }
 .quick-item[aria-selected=true] .quick-edit, .quick-item:hover .quick-edit { visibility: visible; }
 .quick-edit .icon { color: var(--blue); fill: none; }
-.quick-editor { width: min(640px,94vw); }
 .quick-window .quick-editor { width: 100%; height: 100%; max-width: none; max-height: none; border-radius: 0; }
 .quick-window .quick-editor form { height: 100%; max-height: none; }
 .quick-editor .stack { gap: 11px; flex: 1; align-content: start; }
 .quick-editor .muted.truncate { flex: 1; overflow-wrap: normal; }
 #quick-editor-title { font-size: 17px; }
-.quick-fields { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; }
 .quick-editor .field { padding: 7px 10px; }
 .quick-editor textarea { display: block; resize: vertical; }
 .quick-editor summary { cursor: pointer; }

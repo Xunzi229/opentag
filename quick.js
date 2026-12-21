@@ -350,7 +350,7 @@ function quickEditor(page, matches, library, config) {
         ${matches.length > 1 ? `<label>${esc(t('quickSavedCopies'))}<select class="field" name="copy">${matches.map(entry => option(entry.id,entry.folder + ' · ' + entry.title,item.id)).join('')}</select></label>` : ''}
         ${locked ? `<p class="hint">${esc(t('readOnlyHint'))}</p>` : ''}
         ${input(t('fieldTitle'),'title',item?.title ?? page.title,locked)}
-        <div class="quick-fields">
+        <div class="stack field-pair">
           <label>${esc(t('browserFolder'))}<select class="field" required name="parentId" ${locked}>${folders.join('')}</select></label>
           <label>${esc(t('category'))}<select class="field" name="category">${option('',t('uncategorized'))}${categories.join('')}</select></label>
         </div>
