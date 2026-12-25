@@ -19,7 +19,7 @@ if (!fallback.test(store) || !heading.test(notes)) throw new Error('找不到版
 const hash = createHash('sha256');
 for (const file of files.sort()) {
   let content = readFileSync(file);
-  if (!file.endsWith('.png')) content = content.toString().replaceAll('\r\n', '\n');
+  if (!/\.(png|webp)$/.test(file)) content = content.toString().replaceAll('\r\n', '\n');
   if (file === 'manifest.json') content = JSON.stringify({...JSON.parse(content), version:''});
   if (file === 'store.js') content = content.replace(fallback, "$1$2");
   hash.update(file).update('\0').update(content).update('\0');

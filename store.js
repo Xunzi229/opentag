@@ -320,14 +320,16 @@ const Store = (() => {
     if (value) {
       const updates = {};
       if (['all', 'current', 'off'].includes(value.tabScope)) updates.tabScope = value.tabScope;
+      if (typeof value.openHomeOnFailure === 'boolean') updates.openHomeOnFailure = value.openHomeOnFailure;
       if (['currentTab', 'newForegroundTab', 'newBackgroundTab', 'off'].includes(value.omnibox)) updates.omnibox = value.omnibox;
       if (native) await chrome.storage.local.set(updates);
       else for (const [name, option] of Object.entries(updates)) localStorage.setItem(name, option);
     }
-    const defaults = {tabScope:'all', omnibox:'currentTab'};
+    const defaults = {tabScope:'all', omnibox:'currentTab', openHomeOnFailure:true};
     if (native) return chrome.storage.local.get(defaults);
     return {
       tabScope: localStorage.getItem('tabScope') || defaults.tabScope,
+      openHomeOnFailure: localStorage.getItem('openHomeOnFailure') !== 'false',
       omnibox: localStorage.getItem('omnibox') || defaults.omnibox
     };
   }
@@ -774,7 +776,7 @@ const Store = (() => {
     } else window.addEventListener('storage', refresh);
   }
 
-  const version = (native && chrome.runtime.getManifest?.().version) || '0.0.7.1';
+  const version = (native && chrome.runtime.getManifest?.().version) || '0.0.7.3';
 
   return { native, version, load, snapshot, change, patch, recordOpen, pageForBookmark, edit, remove, restore, settings, aiConsents, grantAiConsent, clearAiConsents,
     quickOptions, quickCopyModifier, copyModifiers, copyModifierNames, defaultCopyModifier, quickOpacity, defaultQuickOpacity, language, theme, themePref: () => themePref, resolveTheme, applyTheme,

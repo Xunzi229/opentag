@@ -8,11 +8,13 @@ Search, tag and organize bookmarks with local rules or optional AI. Edit in bulk
 
 Bookmark management is not about building a write-only folder tree—it is a personal lightweight knowledge index built for low-cost recall and long-term maintenance.
 
-OpenTag is a local-first bookmark manager for Chrome and Edge. Instead of forcing you to maintain deep nested folders, OpenTag automatically indexes your bookmarks, lets you recall any page in seconds, and keeps your library clean over time. It works fully offline by default—no account or API key required.
+OpenTag is a local-first bookmark manager for Chrome and Edge. Instead of forcing you to maintain deep nested folders, OpenTag automatically indexes your bookmarks, lets you recall any page in seconds, and keeps your library clean over time. Bookmark search and default tagging work offline without an account or API key.
 
 🔍 Instant Quick Search (Built for Recall)
 • Press Ctrl + Shift + F (Control + Shift + F on macOS) on any normal web page to summon a translucent frosted-glass search overlay
-• Customizable background opacity, auto-dismisses when switching tabs, and stays out of the way on browser settings and other extension pages
+• Customize overlay opacity and switch tabs to dismiss it. Where the overlay is unavailable, the shortcut opens a search page for bookmarks, web pages, images and videos.
+• Click the extension icon to open search and choose Bookmark Manager to organize your library. Bookmark mode always runs locally.
+• By default, web, image and video searches send your query only on submission. If you enable suggestions, the selected engine receives text as you type and returns suggestions.
 • Search across titles, tags, categories, domains, notes, and folders—with #tag filtering plus Chinese Pinyin & initials support
 • Ranked by recency and usage frequency; press Enter to open, or hold ⌘ / Ctrl + Enter (or click) to copy the full URL directly
 

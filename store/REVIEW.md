@@ -17,16 +17,16 @@ OpenTag helps users save, find and organize browser bookmarks. Tags, categories,
 | `activeTab` | 用户按快捷键时临时访问当前网页，用于显示快捷搜索浮层及用户选择收藏时读取摘录。 | Obtain temporary access to the active page for Quick Search and, if the user chooses to bookmark it, a short excerpt. |
 | `scripting` | 按需挂载本地搜索浮层。主动收藏且摘录功能开启时，在有访问权限的网页上读取描述、首个可见一级标题和可见选区，生成最多 400 字的摘录。无权限时跳过。 | Insert the bundled search overlay on demand. When bookmarking with excerpts enabled, read descriptions, the first visible H1 and visible selected text to produce an excerpt of up to 400 characters. Skip extraction if page access is unavailable. |
 | `tabs`（可选） | 在标签页管理或快捷搜索设置中主动授权。标签页管理用当前窗口的标题、网址查找要收藏的网页及确认关闭重复页面。快捷搜索按所选窗口范围在本机匹配网址并切换到已打开的标签页。标签页列表不发送给模型。 | Requested in Tab Manager or Quick Search settings. Tab Manager uses titles and URLs in the current window to find, bookmark and close selected tabs. Quick Search matches URLs locally in the chosen windows to switch to open tabs. The tab list is not sent to AI. |
-| `https://*/*`（可选） | 用户可配置任意兼容 HTTPS 模型服务，无法预先枚举。仅在确认后按所填主机申请权限，不申请全站访问。 | Users supply their own HTTPS endpoint, which cannot be known in advance. Only the configured host is requested after consent, never the entire wildcard. |
+| `https://*/*`（可选） | 用户可配置任意兼容 HTTPS 模型服务，无法预先枚举。联网搜索建议也需授权。仅在确认后申请所填模型主机或当前搜索引擎建议服务的域名权限，不申请全站访问。 | Users supply their own HTTPS model endpoint, which cannot be known in advance. Online suggestions also require consent. Each request covers only the configured model host or the selected engine’s suggestion host, never the entire wildcard. |
 | `http://localhost/*`、`http://127.0.0.1/*`（可选） | 用户主动配置的本机模型服务，仅允许这两个本机 HTTP 地址。 | Allow an explicitly selected model server on the same computer. HTTP is restricted to these two loopback hosts. |
 
-`quick.html` 是公开给 HTTP(S) 页面的扩展资源，不是常驻内容脚本。嵌入模式在显示结果前由后台校验扩展来源、标签页、子框架及一次性令牌。受限页面可在地址栏输入 `ot` 后按空格进行本地书签搜索。
+`quick.html` 是公开给 HTTP(S) 页面的扩展资源，不是常驻内容脚本。嵌入模式在显示结果前由后台校验扩展来源、标签页、子框架及一次性令牌。在无法显示浮层的页面按快捷键时，扩展会转到搜索首页并聚焦输入框。扩展不替换浏览器默认的新标签页。也可在地址栏输入 `ot` 后按空格进行本地书签搜索。
 
 ## 远程代码 / Remote code
 
-否。脚本、图标、拼音库均随包提供。只有用户选择的模型服务返回的 JSON 被解析为数据，模型输出不是代码，不注入脚本或可执行 HTML。
+否。脚本、图标、拼音库均随包提供。模型服务和搜索建议接口返回的内容仅作为数据解析，不注入脚本或可执行 HTML。
 
-No. All executable code ships in the package. The optional model endpoint returns data only. Responses are parsed as JSON, never executed as code.
+No. All executable code ships in the package. OpenTag treats responses from model and search suggestion endpoints as data and never executes them as code.
 
 ## 数据披露核对表（按后台实际问题逐项确认）
 
@@ -34,12 +34,15 @@ No. All executable code ships in the package. The optional model endpoint return
 - 网络记录 / 网站访问相关数据：读取书签网址和标题、各窗口标签页网址及当前窗口标签页标题（可选）、最近使用时间。AI 模式会外发书签标题与域名。未申请 `history` 权限不等于不处理网址。
 - 用户活动：仅在本机统计通过 OpenTag 打开书签的时间和次数；不记录宿主网页键盘或鼠标活动。
 - 网站内容及用户提供的文本包括书签标题、目录、分类、提示词和收藏时的可选摘录。摘录默认在本机处理，预填可编辑的备注。仅在用户预览并逐次同意后才将摘录发给指定的 AI 服务。后台打标、历史书签批处理和导入均不读取网页或发送摘录。
+- 首页书签模式始终在本机搜索。网页、图片和视频搜索默认在提交时才将关键词发送给所选引擎。联网建议按引擎单独授权，开启后会在输入时将当前文字发送给所选引擎，即使用户未提交搜索。
 - 本地自学习使用其他书签的域名、目录、标题关键词、分类和标签。AI 语义体检每次单独征得同意，只提供标签名和使用次数。用户核对并勾选合并建议后才写入。
 - 不主动收集姓名、支付、健康或精确定位数据。用户自行输入的提示词或标题可能包含个人信息。核对控制台对「处理」「收集」「传输」的最新定义，再由发布者确认数据用途、不得出售及有限使用声明。
 
 ## 审核测试说明（中文）
 
-无需登录或付费即可测试核心功能。建议使用独立测试配置，在书签栏中新建两个相同的 `https://example.org/` 书签，分别命名为「设计文档」和「设计参考」。等待约 5 秒，打开扩展，检查本地标签。在快捷搜索中输入 `sheji`，检查两个结果。点击「重复书签」选择多余项，确认删除一个测试书签，再从「回收站」恢复。只操作测试数据。
+无需登录或付费即可测试核心功能。建议使用独立测试配置，在书签栏中新建两个相同的 `https://example.org/` 书签，分别命名为「设计文档」和「设计参考」。等待约 5 秒，点击扩展图标，在搜索首页用书签搜索输入 `sheji`，检查两个结果。点击「书签管理」，检查本地标签。点击「重复书签」选择多余项，确认删除一个测试书签，再从「回收站」恢复。只操作测试数据。
+
+在首页「网页」模式输入测试词，忽略授权提示，确认未发出建议请求。用首页齿轮菜单开启建议并授权当前引擎，输入测试词检查建议。关闭建议或切换到「书签」模式，确认输入时不再请求建议。
 
 在普通网页选中一段可见文字，按快捷键打开快捷搜索，点击「收藏当前页」。核对并修改预填备注，点击「本地推荐标签」。给两条测试书签分别添加「前端」和「frontend」，在「标签管理 → 标签体检」查看建议。勾选条目，核对影响数量，点击「合并所选标签」。
 
@@ -47,7 +50,9 @@ No. All executable code ships in the package. The optional model endpoint return
 
 ## Test instructions (English, for the dashboard)
 
-No sign-in, payment or API key is required for the core flow. Switch between English and Simplified Chinese in Settings → General. Use a disposable browser profile. Save two bookmarks for https://example.org/ named 设计文档 and 设计参考. Wait about five seconds for local tagging. Click the extension icon, then the search shortcut in the header. Type sheji to find the titles. In 重复书签 (Duplicates), select one test copy, delete it after confirmation and restore it from 回收站 (Trash). Do not test deletion on personal data.
+No sign-in, payment or API key is required for the core flow. To change languages, open 书签管理 (Bookmark Manager) from the search home page and go to Settings → General. Use a disposable browser profile. Save two bookmarks for https://example.org/ named 设计文档 and 设计参考. Wait about five seconds for local tagging. Click the extension icon and search bookmarks for sheji on the home page. The shortcut opens this page and focuses the search field when the overlay is unavailable. OpenTag leaves the default new tab page unchanged. Open 书签管理 (Bookmark Manager). In 重复书签 (Duplicates), select one test copy, delete it after confirmation and restore it from 回收站 (Trash). Do not test deletion on personal data.
+
+In Web mode on the home page, type a test query and dismiss the prompt. Verify there are no suggestion requests. Use the gear icon to enable suggestions and grant access for the selected engine. Type to see suggestions. Turn them off or switch to Bookmarks and verify that typing no longer triggers requests.
 
 Select visible text on a regular web page, invoke Quick Search with its shortcut and choose “Save this page”. Edit the prefilled note and choose “Suggest tags locally”. Add the tags 前端 and frontend to separate test bookmarks. In Tags → Tag review, select the suggested merge, check the affected count and choose “Merge selected tags”.
 

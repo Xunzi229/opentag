@@ -98,6 +98,7 @@ const ShortcutSettings = (() => {
               </div>
             </div>
           </div>
+          <label class="inline"><input type="checkbox" id="quick-home-fallback" disabled>${esc(t('quickHomeFallback'))}</label>
           ${Store.native ? `
             <div class="shortcut-group-foot">
               <div class="inline">
@@ -213,16 +214,18 @@ const ShortcutSettings = (() => {
       status.textContent = t(off ? 'quickScopeOff' : allowed ? 'quickTabsGranted' : 'quickTabsRequired');
       note.textContent = t(omnibox.value === 'off' ? 'omniboxOffNote' : 'omniboxExample');
     }
-    for (const [input, key] of [[scope,'tabScope'], [omnibox,'omnibox']]) {
-      input.value = options[key];
+    for (const [input, key, field = 'value'] of [
+      [scope,'tabScope'], [omnibox,'omnibox'], [$('#quick-home-fallback'),'openHomeOnFailure','checked']
+    ]) {
+      input[field] = options[key];
       input.disabled = !Store.native;
       input.onchange = async () => {
         input.disabled = true;
         try {
-          options = await Store.quickOptions({[key]:input.value});
+          options = await Store.quickOptions({[key]:input[field]});
           update();
         } catch (error) {
-          input.value = options[key];
+          input[field] = options[key];
           report(error);
         } finally { input.disabled = false; }
       };

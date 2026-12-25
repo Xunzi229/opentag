@@ -259,7 +259,7 @@ function checkSelection() {
 }
 
 const actions = {
-  home: () => actions.page('all'),
+  home: () => location.assign('index.html'),
   sidebar: () => document.body.classList.toggle('expanded'),
   page(value) {
     state.page = value;

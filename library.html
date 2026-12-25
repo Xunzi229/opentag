@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenTag · 智能书签管理</title>
+  <link rel="icon" href="assets/logo.svg">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="quick.css">
+  <link rel="stylesheet" href="buttons.css">
+  <script defer src="assets/icons.js"></script>
+  <script defer src="assets/pinyin-pro.js"></script>
+  <script defer src="i18n.js"></script>
+  <script defer src="core.js"></script>
+  <script defer src="demo.js"></script>
+  <script defer src="store.js"></script>
+  <script defer src="ui.js"></script>
+  <script defer src="ai.js"></script>
+  <script defer src="app.js"></script>
+  <script defer src="dialogs.js"></script>
+  <script defer src="tools.js"></script>
+  <script defer src="tag-audit.js"></script>
+  <script defer src="quick.js"></script>
+  <script defer src="shortcut.js"></script>
+</head>
+<body>
+  <div id="shade" data-action="sidebar"></div>
+  <aside>
+    <button class="brand" data-action="home" aria-label="返回搜索首页" data-i18n-aria="homeBack" title="返回搜索首页" data-i18n-title="homeBack"><img src="assets/logo.svg" alt="">OpenTag<span class="brand-ver" id="app-version"></span></button>
+    <nav aria-label="书签导航" data-i18n-aria="navAria" id="nav"></nav>
+    <div id="utilities">
+      <div id="management"></div>
+      <button class="nav-item settings" data-action="settings"><span data-icon="settings"></span><span data-i18n="settings">设置</span><span class="nav-badges"><span class="mode" id="shortcut-warning" hidden></span><span class="mode" id="ai-mode"></span></span></button>
+      <a class="nav-item feedback" href="https://github.com/Xunzi229/opentag/issues" target="_blank" rel="noopener noreferrer" aria-label="反馈建议（在新标签页打开 GitHub Issues）" data-i18n-aria="feedbackAria" title="在 GitHub Issues 查看问题或提交建议" data-i18n-title="feedbackTitle">
+        <span data-icon="message-square"></span><span data-i18n="feedback">反馈建议</span><span data-icon="external-link"></span>
+      </a>
+    </div>
+  </aside>
+  <header>
+    <button class="icon-btn mobile" data-action="sidebar" aria-label="打开导航" data-i18n-aria="openNav" data-icon="menu"></button>
+    <div class="search">
+      <span data-icon="search"></span>
+      <input id="search" type="search" placeholder="搜索书签、标签、网址，支持拼音…" data-i18n-placeholder="searchPlaceholder" aria-label="搜索书签、标签、网址或文件夹，支持全拼和首字母" data-i18n-aria="searchAria" autocomplete="off">
+      <button id="quick-trigger" type="button" title="快捷搜索所有书签" data-i18n-title="quickTriggerTitle" aria-label="快捷搜索所有书签" data-i18n-aria="quickTriggerTitle"><kbd data-i18n="quickSearch">快捷搜索</kbd></button>
+    </div>
+    <button class="btn primary" data-action="ai" aria-label="AI 智能打标" data-i18n-aria="aiTagging" title="AI 智能打标" data-i18n-title="aiTagging"><span data-icon="sparkles"></span><span data-i18n="aiTagging">AI 智能打标</span></button>
+    <button class="btn secondary" data-action="manage" aria-label="标签管理" data-i18n-aria="tagManager"><span data-icon="tags"></span><span data-i18n="tagManager">标签管理</span></button>
+    <button class="btn primary" data-action="add" aria-label="添加书签" data-i18n-aria="addBookmark"><span data-icon="plus"></span><span data-i18n="addBookmark">添加书签</span></button>
+  </header>
+  <main>
+    <section class="hero">
+      <h1 id="title" data-i18n="all">全部书签</h1>
+      <p id="summary"></p>
+    </section>
+    <div class="toolbar">
+      <label class="select-all"><input type="checkbox" id="all"><span data-i18n="selectAll">全选</span></label>
+      <div id="tools"></div>
+    </div>
+    <div id="filters"></div>
+    <section aria-label="书签" id="cards"></section>
+    <div id="more"></div>
+  </main>
+  <div id="popover" hidden></div>
+  <dialog id="modal"></dialog>
+  <div id="toast" role="status" popover="manual"></div>
+</body>
+</html>

@@ -43,7 +43,8 @@ try {
     $manifest = Get-Content manifest.json -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($manifest.manifest_version -ne 3) { throw 'Invalid manifest' }
     if ($manifest.host_permissions -or $manifest.content_scripts) { throw 'Review new host access before packaging' }
-    $files = @('manifest.json','LICENSE','index.html','quick.html','style.css','buttons.css','quick.css',
+    $files = @('manifest.json','LICENSE','index.html','home.css','home.js','assets/forest.webp',
+        'library.html','quick.html','style.css','buttons.css','quick.css',
         'ai.js','app.js','auto-tag.js','background.js','core.js','demo.js','dialogs.js','i18n.js','quick-overlay.js',
         'quick.js','shortcut.js','store.js','tools.js','tag-audit.js','ui.js','assets/icons.js','assets/pinyin-pro.js',
         'assets/16.png','assets/48.png','assets/128.png','assets/logo.svg','assets/sky.png',

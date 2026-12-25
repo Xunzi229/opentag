@@ -11,6 +11,37 @@ const I18n = (() => {
 
   const dict = {
     zh: {
+      homeTitle: 'OpenTag · 搜索首页',
+      homeBack: '返回搜索首页',
+      homeManage: '书签管理',
+      homeCustomize: '自定义首页',
+      homeMode: '搜索类型',
+      homeWeb: '网页',
+      homeBookmarks: '书签',
+      homeImages: '图片',
+      homeVideos: '视频',
+      homeQuery: '搜索网页或书签',
+      homeImageQuery: '使用 {name} 搜索图片',
+      homeVideoQuery: '使用 {name} 搜索视频',
+      homeEngine: '切换搜索引擎',
+      homeSearch: '搜索',
+      homeClear: '清空搜索',
+      homeLinks: '常用网站',
+      homePage: '第 {page} 页',
+      homeBackground: '壁纸',
+      homeForest: '晨雾森林',
+      homeSky: '山间晴空',
+      homeDusk: '暮色',
+      homeClock: '显示时间和日期',
+      homeStars: '仅显示星标书签',
+      homeSuggest: '显示搜索建议',
+      homeSuggestInfo: '开启后，输入的内容会发送给 {name}（{host}）以获取建议。书签搜索仅在本机完成。',
+      homeIgnore: '忽略',
+      homeAllow: '授权',
+      homeMatches: '书签与搜索建议',
+      homeAdd: '添加网站',
+      homeAddHint: '保存为星标书签。网址已收藏时仅添加星标，保留原标题。',
+
       // Bookmark capture and tag review
       quickEditSaved: '编辑收藏',
       quickEditResult: '编辑书签 (F2)',
@@ -477,7 +508,8 @@ const I18n = (() => {
       shortcutCtrlKIssue: '此快捷键与管理页的当前视图搜索冲突，建议更换组合。',
       shortcutReadError: '无法读取浏览器快捷键，请在扩展快捷键页面检查绑定。',
       shortcutCheckNotify: '快捷搜索需要检查，请打开「设置 → 快捷搜索」',
-      shortcutDefaultDesc: '默认 {shortcut}，适用于普通网页和 OpenTag 管理页。',
+      shortcutDefaultDesc: '默认 {shortcut}。',
+      quickHomeFallback: '无法显示浮层时，自动打开搜索首页',
       editShortcut: '修改快捷键',
       testShortcut: '测试快捷键',
       shortcutScopeNote: '如无响应，请检查输入法简繁切换、系统或其他扩展是否占用了该快捷键。',
@@ -545,6 +577,37 @@ const I18n = (() => {
     },
 
     en: {
+      homeTitle: 'OpenTag · Search',
+      homeBack: 'Back to search home',
+      homeManage: 'Bookmark Manager',
+      homeCustomize: 'Customize home',
+      homeMode: 'Search type',
+      homeWeb: 'Web',
+      homeBookmarks: 'Bookmarks',
+      homeImages: 'Images',
+      homeVideos: 'Videos',
+      homeQuery: 'Search the web or bookmarks',
+      homeImageQuery: 'Search images with {name}',
+      homeVideoQuery: 'Search videos with {name}',
+      homeEngine: 'Switch search engine',
+      homeSearch: 'Search',
+      homeClear: 'Clear search',
+      homeLinks: 'Frequent sites',
+      homePage: 'Page {page}',
+      homeBackground: 'Wallpaper',
+      homeForest: 'Misty forest',
+      homeSky: 'Mountains',
+      homeDusk: 'Dusk',
+      homeClock: 'Show time and date',
+      homeStars: 'Show only starred bookmarks',
+      homeSuggest: 'Show search suggestions',
+      homeSuggestInfo: 'When enabled, what you type is sent to {name} ({host}) for suggestions. Bookmark searches stay on this device.',
+      homeIgnore: 'Ignore',
+      homeAllow: 'Allow',
+      homeMatches: 'Bookmarks and search suggestions',
+      homeAdd: 'Add site',
+      homeAddHint: 'Save as a starred bookmark. Existing bookmarks keep their title and get a star.',
+
       // Bookmark capture and tag review
       quickEditSaved: 'Edit bookmark',
       quickEditResult: 'Edit bookmark (F2)',
@@ -1011,7 +1074,8 @@ const I18n = (() => {
       shortcutCtrlKIssue: 'This shortcut conflicts with the in-page search bar. Consider choosing another.',
       shortcutReadError: 'Unable to read browser shortcuts. Check the browser extension shortcuts page.',
       shortcutCheckNotify: 'Quick Search shortcut needs attention. Open Settings → Quick Search.',
-      shortcutDefaultDesc: 'Default {shortcut} · Works on regular web pages and in OpenTag Manager.',
+      shortcutDefaultDesc: 'Default {shortcut}.',
+      quickHomeFallback: 'Open the search home page when the overlay is unavailable',
       editShortcut: 'Change Shortcut',
       testShortcut: 'Test Shortcut',
       shortcutScopeNote: 'If it does not respond, check for conflicts with system shortcuts or other extensions.',
@@ -1143,7 +1207,8 @@ const I18n = (() => {
     if (!root) return;
     applyDocLang();
     if (root === document) {
-      const pageKey = document.body?.classList.contains('quick-window') ? 'quickTitle' : 'appTitle';
+      const pageKey = document.body?.classList.contains('home') ? 'homeTitle' :
+        document.body?.classList.contains('quick-window') ? 'quickTitle' : 'appTitle';
       document.title = t(pageKey);
     }
     for (const el of root.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);

@@ -5,19 +5,23 @@ chrome.storage.onChanged.addListener(changes => {
   if (changes.language?.newValue) I18n.set(changes.language.newValue);
 });
 
-chrome.action.onClicked.addListener(async () => {
-  const url = chrome.runtime.getURL('index.html');
-  const tabs = await chrome.tabs.query({ currentWindow: true });
-  const existing = tabs.find(tab => tab.url === url);
-  if (existing) await chrome.tabs.update(existing.id, { active: true });
-  else await chrome.tabs.create({ url });
-});
+const homeUrl = chrome.runtime.getURL('index.html');
+
+async function openHome(tab) {
+  const {windowId} = tab;
+  const existing = tab.url === homeUrl ? tab : (await chrome.tabs.query({windowId})).find(entry => entry.url === homeUrl);
+  if (!existing) return chrome.tabs.create({windowId, url:homeUrl});
+  if (!existing.active) await chrome.tabs.update(existing.id, {active:true});
+  await chrome.runtime.sendMessage({type:'focus-home', tabId:existing.id});
+}
+
+chrome.action.onClicked.addListener(openHome);
 
 let opening = false;
 let pendingOverlay;
 
 async function showInTab(tab) {
-  if (tab.url?.startsWith(chrome.runtime.getURL('index.html'))) {
+  if (tab.url?.startsWith(chrome.runtime.getURL('library.html'))) {
     return chrome.runtime.sendMessage({type:'show-quick', tabId:tab.id});
   }
   const [opacity, theme] = await Promise.all([
@@ -37,10 +41,13 @@ async function showInTab(tab) {
 }
 
 async function openQuickSearch(tab) {
-  if (opening || !tab?.active || tab.url?.startsWith(chrome.runtime.getURL('quick.html'))) return;
+  if (opening || !tab?.active) return;
   opening = true;
   try {
-    await showInTab(tab).catch(() => false);
+    if (tab.url === homeUrl) return await openHome(tab);
+    if (await showInTab(tab).catch(() => false)) return;
+    const {openHomeOnFailure} = await Store.quickOptions();
+    if (openHomeOnFailure) await openHome(tab);
   } finally {
     opening = false;
   }
