@@ -20,7 +20,7 @@ OpenTag helps users save, find and organize browser bookmarks. Tags, categories,
 | `https://*/*`（可选） | 用户可配置任意兼容 HTTPS 模型服务，无法预先枚举。联网搜索建议也需授权。仅在确认后申请所填模型主机或当前搜索引擎建议服务的域名权限，不申请全站访问。 | Users supply their own HTTPS model endpoint, which cannot be known in advance. Online suggestions also require consent. Each request covers only the configured model host or the selected engine’s suggestion host, never the entire wildcard. |
 | `http://localhost/*`、`http://127.0.0.1/*`（可选） | 用户主动配置的本机模型服务，仅允许这两个本机 HTTP 地址。 | Allow an explicitly selected model server on the same computer. HTTP is restricted to these two loopback hosts. |
 
-`quick.html` 是公开给 HTTP(S) 页面的扩展资源，不是常驻内容脚本。嵌入模式在显示结果前由后台校验扩展来源、标签页、子框架及一次性令牌。在无法显示浮层的页面按快捷键时，扩展会转到搜索首页并聚焦输入框。扩展不替换浏览器默认的新标签页。也可在地址栏输入 `ot` 后按空格进行本地书签搜索。
+`quick.html` 是公开给 HTTP(S) 页面的扩展资源，不是常驻内容脚本。嵌入模式在显示结果前由后台校验扩展来源、标签页、子框架及一次性令牌。在无法显示浮层的页面按快捷键时，扩展默认转到搜索首页并聚焦输入框。在「设置 → 快捷搜索 → 快捷键」关闭「无法显示浮层时，自动打开搜索首页」后，快捷键不会切换或新开标签页。扩展不替换浏览器默认的新标签页。也可在地址栏输入 `ot` 后按空格进行本地书签搜索。
 
 ## 远程代码 / Remote code
 
@@ -50,7 +50,7 @@ No. All executable code ships in the package. OpenTag treats responses from mode
 
 ## Test instructions (English, for the dashboard)
 
-No sign-in, payment or API key is required for the core flow. To change languages, open 书签管理 (Bookmark Manager) from the search home page and go to Settings → General. Use a disposable browser profile. Save two bookmarks for https://example.org/ named 设计文档 and 设计参考. Wait about five seconds for local tagging. Click the extension icon and search bookmarks for sheji on the home page. The shortcut opens this page and focuses the search field when the overlay is unavailable. OpenTag leaves the default new tab page unchanged. Open 书签管理 (Bookmark Manager). In 重复书签 (Duplicates), select one test copy, delete it after confirmation and restore it from 回收站 (Trash). Do not test deletion on personal data.
+No sign-in, payment or API key is required for the core flow. To change languages, open 书签管理 (Bookmark Manager) from the search home page and go to Settings → General. Use a disposable browser profile. Save two bookmarks for https://example.org/ named 设计文档 and 设计参考. Wait about five seconds for local tagging. Click the extension icon and search bookmarks for sheji on the home page. By default, the shortcut opens the search home page and focuses the search field when the overlay is unavailable. Disable this option in Settings → Quick Search → Shortcut and verify that the shortcut leaves you on the same tab without opening another one. OpenTag leaves the default new tab page unchanged. Open 书签管理 (Bookmark Manager). In 重复书签 (Duplicates), select one test copy, delete it after confirmation and restore it from 回收站 (Trash). Do not test deletion on personal data.
 
 In Web mode on the home page, type a test query and dismiss the prompt. Verify there are no suggestion requests. Use the gear icon to enable suggestions and grant access for the selected engine. Type to see suggestions. Turn them off or switch to Bookmarks and verify that typing no longer triggers requests.
 

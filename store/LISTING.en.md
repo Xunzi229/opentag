@@ -12,7 +12,7 @@ OpenTag is a local-first bookmark manager for Chrome and Edge. Instead of forcin
 
 🔍 Instant Quick Search (Built for Recall)
 • Press Ctrl + Shift + F (Control + Shift + F on macOS) on any normal web page to summon a translucent frosted-glass search overlay
-• Customize overlay opacity and switch tabs to dismiss it. Where the overlay is unavailable, the shortcut opens a search page for bookmarks, web pages, images and videos.
+• Customize overlay opacity and switch tabs to dismiss it. When the overlay is unavailable, the shortcut opens a search page for bookmarks, web pages, images and videos by default. You can turn this off in shortcut settings.
 • Click the extension icon to open search and choose Bookmark Manager to organize your library. Bookmark mode always runs locally.
 • By default, web, image and video searches send your query only on submission. If you enable suggestions, the selected engine receives text as you type and returns suggestions.
 • Search across titles, tags, categories, domains, notes, and folders—with #tag filtering plus Chinese Pinyin & initials support

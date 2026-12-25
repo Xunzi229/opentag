@@ -96,8 +96,15 @@ time { font-size: clamp(68px,10.5vh,108px); font-weight: 350; letter-spacing: -.
 #matches em { font-style: normal; font-size: 12px; background: var(--hover); color: var(--soft); border-radius: 5px; padding: 2px 6px; max-width: 18%; }
 #matches p { text-align: center; }
 mark { background: #ffdf99; color: #653a00; border-radius: 3px; }
-#links { margin-top: clamp(36px,6vh,80px); }
-#sites { display: flex; flex-wrap: wrap; justify-content: center; row-gap: clamp(24px,4vh,54px); }
+#links { margin-top: clamp(36px,6vh,80px); overflow-x: clip; }
+#sites {
+  display: flex; transform: translateX(calc(var(--offset,0%) + var(--drag,0px)));
+  transition: transform .26s ease-out;
+}
+#sites:has(.site-page + .site-page) { touch-action: pan-y pinch-zoom; user-select: none; }
+#sites:has(.site-page + .site-page) :is(a,img) { -webkit-user-drag: none; }
+#sites.dragging { transition: none; cursor: grabbing; }
+.site-page { flex: 0 0 100%; min-width: 0; display: flex; flex-wrap: wrap; align-content: start; justify-content: center; row-gap: clamp(24px,4vh,54px); }
 .site { width: calc(100% / 6); min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .disc {
   width: clamp(54px,7.6vh,70px); aspect-ratio: 1; border-radius: 50%; background: #fff;
@@ -159,5 +166,5 @@ legend { margin-bottom: 8px; }
   .modes { gap: 13px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .disc { transition: none; }
+  .disc, #sites { transition: none; }
 }

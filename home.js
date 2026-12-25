@@ -269,17 +269,74 @@
   });
 
   const perPage = 11;
+  const links = $('#links');
+  const sites = $('#sites');
+  const pages = $('#pages');
+
   function renderLinks() {
-    const count = Math.ceil(shortcuts.length / perPage);
-    page = Math.min(page,Math.max(0,count - 1));
-    const start = page * perPage;
-    $('#sites').innerHTML = shortcuts.slice(start,start + perPage).map((item,index) => `
-      <a class="site" href="${esc(item.url)}" title="${esc(item.title || item.host)}" data-index="${start + index}">
-        <span class="disc">${siteIcon(item)}</span><span class="label">${esc(item.title || item.host)}</span>
-      </a>`).join('') + `<button class="site add-site"><span class="disc">${icon('plus',28)}</span><span class="label">${esc(t('homeAdd'))}</span></button>`;
-    $('#pages').innerHTML = count < 2 ? '' : Array.from({length:count},(_,i) =>
-      `<button data-page="${i}" aria-label="${esc(t('homePage',{page:i+1}))}" aria-pressed="${i === page}"></button>`).join('');
+    const count = Math.max(1,Math.ceil(shortcuts.length / perPage));
+    sites.innerHTML = Array.from({length:count},(_,i) => {
+      const start = i * perPage;
+      const entries = shortcuts.slice(start,start + perPage).map((item,index) => `
+        <a class="site" href="${esc(item.url)}" title="${esc(item.title || item.host)}" data-index="${start + index}">
+          <span class="disc">${siteIcon(item)}</span><span class="label">${esc(item.title || item.host)}</span>
+        </a>`).join('');
+      return `<div class="site-page">${entries}<button class="site add-site"><span class="disc">${icon('plus',28)}</span><span class="label">${esc(t('homeAdd'))}</span></button></div>`;
+    }).join('');
+    pages.innerHTML = count < 2 ? '' : Array.from({length:count},(_,i) =>
+      `<button data-page="${i}" aria-label="${esc(t('homePage',{page:i+1}))}"></button>`).join('');
+    showPage(page);
   }
+
+  function showPage(next) {
+    page = Math.max(0,Math.min(next,sites.childElementCount - 1));
+    sites.style.setProperty('--offset',-100 * page + '%');
+    for (const [i,group] of Array.from(sites.children).entries()) group.inert = i !== page;
+    for (const dot of pages.children) dot.setAttribute('aria-pressed',Number(dot.dataset.page) === page);
+  }
+
+  // 触控板松手后仍会连续发送惯性滚动事件，每次滑动只翻一页。
+  const wheelThreshold = 36;
+  let wheelDistance = 0, lastWheel = 0;
+  links.addEventListener('wheel',event => {
+    if (!pages.childElementCount || event.ctrlKey || event.metaKey) return;
+    const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY);
+    if (!horizontal && !event.shiftKey && document.documentElement.scrollHeight > innerHeight) return;
+    event.preventDefault();
+    if (event.timeStamp - lastWheel > 160) wheelDistance = 0;
+    lastWheel = event.timeStamp;
+    if (Math.abs(wheelDistance) >= wheelThreshold) return;
+    const delta = horizontal ? event.deltaX : event.deltaY;
+    wheelDistance += event.deltaMode ? delta * 16 : delta;
+    if (Math.abs(wheelDistance) >= wheelThreshold) showPage(page + Math.sign(wheelDistance));
+  },{passive:false});
+
+  let dragStart;
+  sites.onpointerdown = event => {
+    if (!pages.childElementCount || event.button !== 0 || !event.isPrimary) return;
+    dragStart = event.clientX;
+    event.target.setPointerCapture(event.pointerId);
+  };
+  sites.onpointermove = event => {
+    if (dragStart === undefined || !event.isPrimary) return;
+    const dx = event.clientX - dragStart;
+    if (!sites.classList.contains('dragging')) {
+      if (Math.abs(dx) < 6) return;
+      // 拖动后由容器接收松手事件，避免触发图标的点击。
+      sites.setPointerCapture(event.pointerId);
+      sites.classList.add('dragging');
+    }
+    const edge = dx > 0 ? page === 0 : page === sites.childElementCount - 1;
+    sites.style.setProperty('--drag',(edge ? dx * .15 : dx) + 'px');
+  };
+  sites.onpointerup = sites.onpointercancel = event => {
+    if (dragStart === undefined || !event.isPrimary) return;
+    const dx = event.clientX - dragStart;
+    dragStart = undefined;
+    sites.classList.remove('dragging');
+    sites.style.removeProperty('--drag');
+    if (event.type === 'pointerup' && Math.abs(dx) >= 40) showPage(page - Math.sign(dx));
+  };
 
   async function refresh() {
     library = await Store.load();
@@ -298,7 +355,7 @@
     if (document.activeElement === query) suggest();
   }
 
-  $('#sites').onclick = event => {
+  sites.onclick = event => {
     const link = event.target.closest('a');
     if (link) {
       if (event.metaKey || event.ctrlKey) return;
@@ -310,11 +367,9 @@
       addSite.showModal();
     }
   };
-  $('#pages').onclick = event => {
+  pages.onclick = event => {
     const dot = event.target.closest('button');
-    if (!dot) return;
-    page = Number(dot.dataset.page);
-    renderLinks();
+    if (dot) showPage(Number(dot.dataset.page));
   };
   addSite.querySelector('[type=button]').onclick = () => addSite.close();
   addSite.querySelector('form').onsubmit = async event => {
