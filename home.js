@@ -4,12 +4,12 @@
   const matches = $('#matches');
   const suggestions = $('#suggestions');
   const consent = $('#consent');
-  const toggle = $('#suggest-toggle');
+  let toggle;
   const engines = $('#engines');
   const preferences = $('#preferences');
   const addSite = $('#add-site');
-  const options = {engine:'google', mode:'web', wall:'forest', clock:true, links:true, stars:false,
-    ...JSON.parse(localStorage.getItem('home'))};
+  const topList = $('#top-list');
+  const {options,save:saveOptions} = HomeSettings;
   const providers = {
     google: {name:'Google', web:'https://www.google.com/search?q=', images:'https://www.google.com/search?udm=2&q=', videos:'https://www.google.com/search?udm=7&q='},
     bing: {name:'Bing', web:'https://www.bing.com/search?q=', images:'https://www.bing.com/images/search?q=', videos:'https://www.bing.com/videos/search?q='},
@@ -22,65 +22,114 @@
     baidu: 'https://www.baidu.com/sugrec?prod=pc&wd=',
     duck: 'https://duckduckgo.com/ac/?type=list&q='
   };
-  let timer, request;
+  let timer, request, clockTimer;
   let library, items = [], results = [], shortcuts = [];
   let active = -1, page = 0;
 
-  function saveOptions() {
-    localStorage.setItem('home', JSON.stringify(options));
-  }
-
   function updateClock() {
+    clearTimeout(clockTimer);
+    if (!options.clock) return;
     const now = new Date();
-    $('time').textContent = now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+    const [digits,period] = now.toLocaleTimeString(options.hour12 ? 'en-US' : 'en-GB',{
+      hour:'2-digit',minute:'2-digit',second:options.seconds ? '2-digit' : undefined
+    }).split(/\s/);
+    $('time span').textContent = digits;
+    $('time small').textContent = period ? ' ' + period : '';
     $('#date').textContent = now.toLocaleDateString(I18n.locale(),{month:'long',day:'numeric',weekday:'long'}).replace('星期','  星期');
-    setTimeout(updateClock,60000 - Date.now() % 60000);
+    const interval = options.seconds ? 1000 : 60000;
+    clockTimer = setTimeout(updateClock,interval - Date.now() % interval);
   }
 
   function applyOptions() {
-    document.body.dataset.wall = options.wall;
-    for (const choice of preferences.querySelectorAll('[data-wall]')) {
-      choice.setAttribute('aria-pressed',choice.dataset.wall === options.wall);
+    const {style,classList} = document.body;
+    for (const key of ['shade','blur','scale','panelScale','fontSize','clockSize','searchSize','searchRadius',
+      'searchOpacity','iconRadius','iconSize','iconOpacity','spacing','fontColor']) {
+      style.setProperty('--' + key,options[key]);
     }
-    for (const field of preferences.querySelectorAll('input[name]')) field.checked = options[field.name];
+    for (const key of ['fontShadow','iconShadow','glassIcons','showNames','animation','seconds']) classList.toggle(key,options[key]);
+    $('#search').classList.toggle('translucent',options.searchOpacity < 40);
     $('#clock').hidden = !options.clock;
+    $('#date').hidden = !options.date;
+    $('#search-area').hidden = !options.search;
+    $('.modes').hidden = !options.showModes;
+    $('#submit').hidden = !options.showSubmit;
     $('#links').hidden = !options.links;
+    $('#previous').hidden = $('#next').hidden = !options.arrows;
+    $('#shuffle').hidden = !options.shuffle;
+    $('[data-list=sites]').hidden = !options.topSites;
+    $('[data-list=bookmarks]').hidden = !options.topBookmarks;
+    $('[data-list=history]').hidden = !options.topHistory;
+    $('#ai').hidden = !options.topAI;
+  }
+
+  function rememberQuery() {
+    if (options.remember && query.value) localStorage.setItem('home-query',query.value);
+    else localStorage.removeItem('home-query');
+  }
+
+  function settingsChanged(name) {
+    const reset = name === 'reset';
+    applyOptions();
+    if (reset) query.value = '';
+    if (reset || name === 'remember') rememberQuery();
+    if (reset || ['clock','hour12','seconds'].includes(name)) updateClock();
+    if (reset || ['mode','engine','localMatches'].includes(name)) {
+      updateMode();
+      syncSuggestions();
+    }
+    if (reset || name === 'hdIcons') SiteIcons.sync();
+    if (reset || ['layout','rows','columns','stars','showAdd'].includes(name)) {
+      page = 0;
+      renderLinks();
+    } else if (name === 'links') renderLinks();
   }
 
   function engineIcon(key) {
     return `<span class="provider ${key}" aria-hidden="true">${{google:'G',bing:'b',baidu:'du',duck:'D'}[key]}</span>`;
   }
 
-  function updateMode() {
+  function updateMode(interactive = false) {
     const {mode, engine} = options;
     for (const button of document.querySelectorAll('[data-mode]')) button.setAttribute('aria-pressed',button.dataset.mode === mode);
     const local = mode === 'bookmarks';
     const provider = providers[engine];
     const info = t('homeSuggestInfo',{name:provider.name,host:new URL(suggestUrls[engine]).host});
-    $('#suggest-info').textContent = $('#suggest-hint').textContent = info;
-    $('#suggest-pref').hidden = !Store.native;
+    $('#suggest-info').textContent = info;
+    $('#suggest-hint').textContent = Store.native ? info : t('homeSuggestionsDemo');
     $('#engine').hidden = local;
     $('#engine').title = provider.name + ' · ' + t('homeEngine');
     $('#engine').setAttribute('aria-label',$('#engine').title);
     $('#engine').innerHTML = engineIcon(engine) + icon('chevron-down',14);
     $('#local').hidden = !local;
-    query.placeholder = t({web:'homeQuery',bookmarks:'quickInputPlaceholder',images:'homeImageQuery',videos:'homeVideoQuery'}[mode],{name:provider.name});
+    query.placeholder = t({web:options.localMatches ? 'homeQuery' : 'homeWebQuery',bookmarks:'quickInputPlaceholder',images:'homeImageQuery',videos:'homeVideoQuery'}[mode],{name:provider.name});
     query.setAttribute('aria-label',query.placeholder);
     engines.innerHTML = Object.entries(providers).map(([key,entry]) =>
       `<button data-provider="${key}" aria-pressed="${key === engine}">${engineIcon(key)}${entry.name}${key === engine ? icon('check',17) : ''}</button>`).join('');
-    query.focus();
-    suggest();
+    $('#clear').hidden = !query.value;
+    if (interactive) {
+      query.focus();
+      suggest();
+    }
   }
 
   function closeMenus() {
     clearTimeout(timer);
     request?.abort();
     engines.hidden = suggestions.hidden = matches.hidden = consent.hidden = true;
+    topList.hidden = true;
+    $('header [aria-expanded=true]')?.setAttribute('aria-expanded','false');
     $('#engine').setAttribute('aria-expanded','false');
     query.setAttribute('aria-expanded','false');
     query.removeAttribute('aria-activedescendant');
     active = -1;
   }
+
+  function fitSearchMenu() {
+    const area = $('#search-area');
+    const room = (innerHeight - area.getBoundingClientRect().bottom) * 100 / options.scale;
+    area.style.setProperty('--menu-space',room - 22 + 'px');
+  }
+  window.addEventListener('resize',fitSearchMenu);
 
   function select(index) {
     matches.children[active]?.setAttribute('aria-selected','false');
@@ -96,11 +145,18 @@
     return {origins:[new URL(suggestUrls[engine]).origin + '/*']};
   }
 
+  async function syncSuggestions() {
+    const {engine} = options;
+    toggle.checked = Store.native && localStorage.getItem('suggest:' + engine) === 'on' &&
+      await chrome.permissions.contains(suggestPermission(engine));
+  }
+
   async function setSuggestions(enabled) {
     const {engine} = options;
     const granted = enabled && await chrome.permissions.request(suggestPermission(engine)).catch(() => false);
     localStorage.setItem('suggest:' + engine, granted ? 'on' : 'off');
     toggle.checked = granted;
+    $('#suggest-hint').textContent = enabled && !granted ? t('homeSuggestionDenied') : $('#suggest-info').textContent;
     if (!preferences.open) {
       query.focus();
       suggest();
@@ -118,7 +174,8 @@
     const local = mode === 'bookmarks';
     results = [];
     if (!text || event?.isComposing) return;
-    if (local || mode === 'web') results = Core.search(items,{query:text,filters:[],sort:'quick'}).slice(0,8);
+    fitSearchMenu();
+    if (local || (mode === 'web' && options.localMatches)) results = Core.search(items,{query:text,filters:[],sort:'quick'}).slice(0,8);
     if (!local && Store.native) {
       const state = localStorage.getItem('suggest:' + engine);
       if (!state) consent.hidden = suggestions.hidden = false;
@@ -175,43 +232,56 @@
   }
 
   function openResult(item,forceNew) {
-    if (typeof item !== 'string') return openBookmark(item,forceNew);
+    if (typeof item !== 'string') return openBookmark(item,forceNew || options.bookmarkNewTab);
     closeMenus();
     const url = providers[options.engine][options.mode] + encodeURIComponent(item);
-    if (forceNew) window.open(url,'_blank','noopener,noreferrer');
+    if (forceNew || options.searchNewTab) window.open(url,'_blank','noopener,noreferrer');
     else location.assign(url);
   }
 
-  async function openBookmark(item, forceNew) {
+  async function openBookmark(item, newTab) {
     closeMenus();
     if (!Store.native) {
       await Store.recordOpen(item.id);
-      return forceNew ? window.open(item.url,'_blank','noopener,noreferrer') : location.assign(item.url);
+      if (!newTab) return location.assign(item.url);
+      window.open(item.url,'_blank','noopener,noreferrer');
+      return refresh();
     }
-    const ok = await chrome.runtime.sendMessage({type:'open-bookmark', id:item.id, url:item.url, forceNew}).catch(() => false);
+    const ok = await chrome.runtime.sendMessage({type:'open-bookmark', id:item.id, url:item.url, newTab}).catch(() => false);
     if (!ok) $('#status').textContent = t('quickOpenFailed');
   }
 
-  $('#search').onsubmit = event => {
-    event.preventDefault();
+  function submitSearch(forceNew) {
     const text = query.value.trim();
-    if (active >= 0) return openResult(results[active],false);
+    if (active >= 0) return openResult(results[active],forceNew);
     if (!text) return query.focus();
     if (options.mode === 'bookmarks') {
       suggest();
-      if (results.length) openBookmark(results[0],false);
+      if (results.length) openResult(results[0],forceNew);
       return;
     }
-    openResult(text,false);
+    openResult(text,forceNew);
+  }
+  $('#search').onsubmit = event => {
+    event.preventDefault();
+    submitSearch(false);
   };
-  query.oninput = suggest;
+  $('#submit').onclick = event => {
+    if (!event.shiftKey) return;
+    event.preventDefault();
+    submitSearch(true);
+  };
+  query.oninput = event => {
+    if (options.remember) rememberQuery();
+    suggest(event);
+  };
   query.oncompositionend = suggest;
   query.onclick = suggest;
   query.onkeydown = event => {
     if (event.isComposing || event.keyCode === 229) return;
-    if (event.key === 'Enter' && event.shiftKey && active >= 0) {
+    if (event.key === 'Enter' && event.shiftKey) {
       event.preventDefault();
-      return openResult(results[active],true);
+      return submitSearch(true);
     }
     if (!['ArrowDown','ArrowUp'].includes(event.key)) return;
     if (matches.hidden) {
@@ -230,16 +300,18 @@
   matches.onmousedown = event => event.preventDefault();
   matches.onclick = event => {
     const row = event.target.closest('button');
-    if (row) openResult(results[Array.from(matches.children).indexOf(row)],event.shiftKey);
+    if (row) openResult(results[Array.from(matches.children).indexOf(row)],event.shiftKey || event.ctrlKey || event.metaKey);
   };
   $('#clear').onclick = () => {
     query.value = '';
+    rememberQuery();
     query.focus();
     suggest();
   };
   $('#engine').onclick = () => {
     const open = engines.hidden;
     closeMenus();
+    if (open) fitSearchMenu();
     engines.hidden = !open;
     $('#engine').setAttribute('aria-expanded',open);
     if (open && $('#engine').matches(':focus-visible')) engines.querySelector('[aria-pressed=true]').focus();
@@ -249,16 +321,17 @@
     if (!choice) return;
     options.engine = choice.dataset.provider;
     saveOptions();
-    updateMode();
+    updateMode(true);
   };
   $('.modes').onclick = event => {
-    if (!event.target.dataset.mode) return;
-    options.mode = event.target.dataset.mode;
+    const button = event.target.closest('[data-mode]');
+    if (!button) return;
+    options.mode = button.dataset.mode;
     saveOptions();
-    updateMode();
+    updateMode(true);
   };
   document.addEventListener('pointerdown',event => {
-    if (!event.target.closest('#search-area')) closeMenus();
+    if (!event.target.closest('#search-area, #top-list, [data-list]')) closeMenus();
   });
   document.addEventListener('keydown',event => {
     if (document.querySelector('dialog[open]')) return;
@@ -268,21 +341,35 @@
     }
   });
 
-  const perPage = 11;
   const links = $('#links');
   const sites = $('#sites');
   const pages = $('#pages');
+  let ranked = [], maxColumns = 9;
+
+  new ResizeObserver(([entry]) => {
+    const columns = Math.max(3,Math.floor(entry.contentRect.width / 72));
+    if (!entry.contentRect.width || columns === maxColumns) return;
+    maxColumns = columns;
+    renderLinks();
+  }).observe(links);
 
   function renderLinks() {
+    const [rows,requested] = options.layout === 'custom' ? [options.rows,options.columns] : options.layout.split('x').map(Number);
+    const columns = Math.min(requested,maxColumns);
+    const perPage = rows * columns - Number(options.showAdd);
+    sites.style.setProperty('--columns',columns);
+    shortcuts = (options.stars ? ranked.filter(item => item.star) : ranked).slice(0,3 * perPage);
     const count = Math.max(1,Math.ceil(shortcuts.length / perPage));
+    const add = options.showAdd ? `<button class="site add-site" aria-label="${esc(t('homeAdd'))}" title="${esc(t('homeAdd'))}"><span class="disc">${icon('plus',28)}</span><span class="label">${esc(t('homeAdd'))}</span></button>` : '';
     sites.innerHTML = Array.from({length:count},(_,i) => {
       const start = i * perPage;
       const entries = shortcuts.slice(start,start + perPage).map((item,index) => `
-        <a class="site" href="${esc(item.url)}" title="${esc(item.title || item.host)}" data-index="${start + index}">
+        <a class="site" href="${esc(item.url)}" title="${esc(item.title || item.host)}" aria-label="${esc(item.title || item.host)}" data-index="${start + index}">
           <span class="disc">${siteIcon(item)}</span><span class="label">${esc(item.title || item.host)}</span>
         </a>`).join('');
-      return `<div class="site-page">${entries}<button class="site add-site"><span class="disc">${icon('plus',28)}</span><span class="label">${esc(t('homeAdd'))}</span></button></div>`;
+      return `<div class="site-page">${entries}${add}</div>`;
     }).join('');
+    $('#pager').hidden = count < 2;
     pages.innerHTML = count < 2 ? '' : Array.from({length:count},(_,i) =>
       `<button data-page="${i}" aria-label="${esc(t('homePage',{page:i+1}))}"></button>`).join('');
     showPage(page);
@@ -291,9 +378,14 @@
   function showPage(next) {
     page = Math.max(0,Math.min(next,sites.childElementCount - 1));
     sites.style.setProperty('--offset',-100 * page + '%');
+    $('#previous').disabled = page === 0;
+    $('#next').disabled = page === sites.childElementCount - 1;
     for (const [i,group] of Array.from(sites.children).entries()) group.inert = i !== page;
     for (const dot of pages.children) dot.setAttribute('aria-pressed',Number(dot.dataset.page) === page);
   }
+
+  $('#previous').onclick = () => showPage(page - 1);
+  $('#next').onclick = () => showPage(page + 1);
 
   // 触控板松手后仍会连续发送惯性滚动事件，每次滑动只翻一页。
   const wheelThreshold = 36;
@@ -340,27 +432,52 @@
 
   async function refresh() {
     library = await Store.load();
+    if (!topList.hidden) closeMenus();
     items = library.items.filter(item => Core.safeUrl(item.url));
     const stars = items.filter(item => item.star).sort((a,b) => b.dateAdded - a.dateAdded);
-    const ranked = options.stars ? stars : stars.concat(Core.search(items,{query:'',filters:[],sort:'quick'}));
     const seen = new Set();
-    shortcuts = [];
-    for (const item of ranked) {
+    ranked = [];
+    for (const item of stars.concat(Core.search(items,{query:'',filters:[],sort:'quick'}))) {
       if (seen.has(item.url)) continue;
       seen.add(item.url);
-      shortcuts.push(item);
-      if (shortcuts.length === 3 * perPage) break;
+      ranked.push(item);
     }
     renderLinks();
-    if (document.activeElement === query) suggest();
+    if (document.activeElement === query && !suggestions.hidden) suggest();
   }
+
+  for (const button of document.querySelectorAll('[data-list]')) {
+    button.onclick = () => {
+      const open = button.getAttribute('aria-expanded') !== 'true';
+      closeMenus();
+      if (!open) return;
+      const kind = button.dataset.list;
+      const list = kind === 'sites' ? shortcuts : kind === 'history' ?
+        items.filter(item => item.lastOpened).sort((a,b) => b.lastOpened - a.lastOpened) :
+        [...items].sort((a,b) => b.dateAdded - a.dateAdded);
+      const rows = list.slice(0,24).map(item => `<a href="${esc(item.url)}" data-id="${esc(item.id)}" title="${esc(item.url)}">
+        ${siteIcon(item)}<span>${esc(item.title || item.host)}</span></a>`).join('');
+      topList.innerHTML = `<strong>${esc(button.title)}</strong>${rows || `<p>${t(kind === 'history' ? 'homeNoHistory' : 'emptyHere')}</p>`}`;
+      topList.dataset.kind = kind;
+      topList.hidden = false;
+      button.setAttribute('aria-expanded','true');
+      if (button.matches(':focus-visible')) topList.querySelector('a')?.focus();
+    };
+  }
+  topList.onclick = event => {
+    const link = event.target.closest('a');
+    if (!link || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    const key = {sites:'siteNewTab',bookmarks:'bookmarkNewTab',history:'historyNewTab'}[topList.dataset.kind];
+    openBookmark(items.find(item => item.id === link.dataset.id),event.shiftKey || options[key]);
+  };
 
   sites.onclick = event => {
     const link = event.target.closest('a');
     if (link) {
       if (event.metaKey || event.ctrlKey) return;
       event.preventDefault();
-      openBookmark(shortcuts[link.dataset.index],event.shiftKey);
+      openBookmark(shortcuts[link.dataset.index],event.shiftKey || options.siteNewTab);
     } else if (event.target.closest('.add-site')) {
       addSite.querySelector('form').reset();
       addSite.querySelector('[role=alert]').textContent = '';
@@ -396,33 +513,17 @@
       setBusy(event.submitter,false);
     }
   };
-  $('#customize').onclick = async () => {
-    const {engine} = options;
-    toggle.checked = localStorage.getItem('suggest:' + engine) === 'on' &&
-      await chrome.permissions.contains(suggestPermission(engine));
+  $('#customize').onclick = () => {
+    closeMenus();
+    HomeSettings.sync();
+    syncSuggestions();
     preferences.showModal();
-  };
-  preferences.onclick = event => {
-    const choice = event.target.closest('button[data-wall]');
-    if (!choice) return;
-    options.wall = choice.dataset.wall;
-    saveOptions();
-    applyOptions();
-  };
-  preferences.onchange = event => {
-    if (event.target === toggle) return setSuggestions(toggle.checked);
-    options[event.target.name] = event.target.checked;
-    saveOptions();
-    applyOptions();
-    if (event.target.name === 'stars') {
-      page = 0;
-      refresh();
-    }
   };
 
   function focusHome() {
-    document.querySelector('dialog[open]')?.close();
+    for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
     closeMenus();
+    if (!options.search) return $('#customize').focus();
     query.focus();
     query.select();
   }
@@ -438,8 +539,13 @@
   Store.theme();
   Store.language().then(() => {
     I18n.apply();
+    HomeSettings.init(providers,settingsChanged);
+    toggle = $('#suggest-toggle');
+    toggle.onchange = () => setSuggestions(toggle.checked);
+    if (options.remember) query.value = localStorage.getItem('home-query') || '';
     updateClock();
     updateMode();
+    if (options.search && options.focus) query.focus();
     Store.watch(refresh);
     return refresh();
   }).catch(() => { $('#status').textContent = t('quickLoadFailed'); });

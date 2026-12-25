@@ -68,7 +68,7 @@ async function quickTabs(incognito, windowId) {
   return tabs.filter(tab => tab.incognito === incognito);
 }
 
-async function openBookmark({id, url}, {windowId, incognito, disposition}) {
+async function openBookmark({id, url}, {windowId, incognito, disposition, tabId}) {
   const [node] = await chrome.bookmarks.get(id);
   if (node?.url !== url || !Core.safeUrl(url)) return false;
   const matches = disposition ? [] : (await quickTabs(incognito, windowId)).filter(tab => tab.url === url);
@@ -77,7 +77,7 @@ async function openBookmark({id, url}, {windowId, incognito, disposition}) {
     await chrome.tabs.update(existing.id, {active:true});
     await chrome.windows.update(existing.windowId, {focused:true});
   } else if (disposition === 'currentTab') {
-    await chrome.tabs.update({url});
+    await chrome.tabs.update(tabId, {url});
   } else {
     const target = {url, active:disposition !== 'newBackgroundTab'};
     if (Number.isInteger(windowId)) target.windowId = windowId;
@@ -107,8 +107,9 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     return true;
   }
   if (message?.type !== 'open-bookmark') return;
-  const disposition = message.forceNew ? 'newForegroundTab' : undefined;
-  openBookmark(message, {windowId, incognito, disposition}).then(respond, () => respond(false));
+  const disposition = message.forceNew || message.newTab === true ? 'newForegroundTab'
+    : message.newTab === false && sender.url === homeUrl ? 'currentTab' : undefined;
+  openBookmark(message, {windowId, incognito, disposition, tabId:sender.tab?.id}).then(respond, () => respond(false));
   return true;
 });
 

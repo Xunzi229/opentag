@@ -12,7 +12,7 @@ OpenTag helps users save, find and organize browser bookmarks. Tags, categories,
 | --- | --- | --- |
 | `bookmarks` | 读取书签树，响应用户的新增、编辑、移动、删除、恢复以及新书签打标。 | Read the bookmark tree, perform requested edits and restores, and detect newly saved bookmarks for tagging. |
 | `storage` | 本机保存标签、备注、回收站、打开记录、自动打标队列、设置及会话凭据。 | Keep labels, notes, trash, bookmark usage, pending jobs, settings and session credentials in this browser profile. |
-| `favicon` | 通过浏览器本地站点图标接口辨识收藏的网站。 | Show browser-provided site icons next to bookmarks without contacting an external icon service. |
+| `favicon` | 高清图标关闭或不可用时，使用浏览器提供的网站图标。 | Use browser-provided site icons when high-resolution icons are disabled or unavailable. |
 | `alarms` | 唤醒扩展后台，处理等待中的新增书签打标任务。 | Wake the service worker for pending bookmark tagging jobs. The alarm is cleared when the queue is empty. |
 | `activeTab` | 用户按快捷键时临时访问当前网页，用于显示快捷搜索浮层及用户选择收藏时读取摘录。 | Obtain temporary access to the active page for Quick Search and, if the user chooses to bookmark it, a short excerpt. |
 | `scripting` | 按需挂载本地搜索浮层。主动收藏且摘录功能开启时，在有访问权限的网页上读取描述、首个可见一级标题和可见选区，生成最多 400 字的摘录。无权限时跳过。 | Insert the bundled search overlay on demand. When bookmarking with excerpts enabled, read descriptions, the first visible H1 and visible selected text to produce an excerpt of up to 400 characters. Skip extraction if page access is unavailable. |
@@ -24,14 +24,16 @@ OpenTag helps users save, find and organize browser bookmarks. Tags, categories,
 
 ## 远程代码 / Remote code
 
-否。脚本、图标、拼音库均随包提供。模型服务和搜索建议接口返回的内容仅作为数据解析，不注入脚本或可执行 HTML。
+否。脚本、内置图标和拼音库均随包提供。在线高清图标仅作为 PNG 图片解码。模型服务和搜索建议接口返回的内容仅作为数据解析，不注入脚本或可执行 HTML。
 
-No. All executable code ships in the package. OpenTag treats responses from model and search suggestion endpoints as data and never executes them as code.
+No. All executable code ships in the package. Online icons are decoded as PNG images. OpenTag treats responses from model and search suggestion endpoints as data and never executes them as code.
 
 ## 数据披露核对表（按后台实际问题逐项确认）
 
 - 身份验证信息：用户自填的 API Key 用于向其指定的模型服务鉴权。默认会话存储，可选本机加密保存。
 - 网络记录 / 网站访问相关数据：读取书签网址和标题、各窗口标签页网址及当前窗口标签页标题（可选）、最近使用时间。AI 模式会外发书签标题与域名。未申请 `history` 权限不等于不处理网址。
+- 高清图标默认开启，首页、书签管理和快捷搜索（含网页内浮层）等共用本机缓存。自定义和内置图标直接使用。其他图标仅在可见时按需联网。支持同站判断时先查主域名，未达到 256 像素还可能查原始子域名。每个域名先查 [Icon Horse](https://icon.horse/privacy.html)，未达到 256 像素再查 [icon0](https://icon0.eu/legal/privacy-policy)。前者记录域名和 IP 地址，后者按 IP 地址限流。请求不含书签标题、网址路径、查询参数、搜索词、标签或 Cookie。
+- 本机按域名缓存最佳图标、分辨率和获取时间，7 天内复用。查不到图标时记录查询时间，5 分钟内避免重复请求，恢复联网后可提前重试。比较清晰度时取原图短边和下载图短边的较小值，相同时优先使用主域名图标。在「自定义首页 → 布局 → 图标」关闭「优先使用高清图标」，检查各处均停止联网查询图标且保留缓存。还原首页设置后应重新开启。
 - 用户活动：仅在本机统计通过 OpenTag 打开书签的时间和次数；不记录宿主网页键盘或鼠标活动。
 - 网站内容及用户提供的文本包括书签标题、目录、分类、提示词和收藏时的可选摘录。摘录默认在本机处理，预填可编辑的备注。仅在用户预览并逐次同意后才将摘录发给指定的 AI 服务。后台打标、历史书签批处理和导入均不读取网页或发送摘录。
 - 首页书签模式始终在本机搜索。网页、图片和视频搜索默认在提交时才将关键词发送给所选引擎。联网建议按引擎单独授权，开启后会在输入时将当前文字发送给所选引擎，即使用户未提交搜索。
@@ -53,6 +55,10 @@ No. All executable code ships in the package. OpenTag treats responses from mode
 No sign-in, payment or API key is required for the core flow. To change languages, open 书签管理 (Bookmark Manager) from the search home page and go to Settings → General. Use a disposable browser profile. Save two bookmarks for https://example.org/ named 设计文档 and 设计参考. Wait about five seconds for local tagging. Click the extension icon and search bookmarks for sheji on the home page. By default, the shortcut opens the search home page and focuses the search field when the overlay is unavailable. Disable this option in Settings → Quick Search → Shortcut and verify that the shortcut leaves you on the same tab without opening another one. OpenTag leaves the default new tab page unchanged. Open 书签管理 (Bookmark Manager). In 重复书签 (Duplicates), select one test copy, delete it after confirmation and restore it from 回收站 (Trash). Do not test deletion on personal data.
 
 In Web mode on the home page, type a test query and dismiss the prompt. Verify there are no suggestion requests. Use the gear icon to enable suggestions and grant access for the selected engine. Type to see suggestions. Turn them off or switch to Bookmarks and verify that typing no longer triggers requests.
+
+High-resolution icons are on by default. Home, Bookmark Manager and Quick Search, including the in-page overlay, share a local cache. OpenTag uses custom and bundled icons directly. Only other visible icons may trigger lookups, independently of search suggestions. On supported browsers, OpenTag checks the registrable domain first and may try the original subdomain if the icon falls short of 256 pixels. For each domain it tries Icon Horse first, then icon0 if needed to reach 256 pixels. Icon Horse logs the domain and IP address. icon0 uses IP addresses for rate limiting. Requests omit bookmark titles, URL paths, query parameters, search terms, tags and cookies.
+
+Verify that OpenTag reuses the best icon for each domain for 7 days. It caches the image, resolution and retrieval time locally. If no icon is available, OpenTag records the lookup time locally and waits 5 minutes before retrying. It can retry sooner when connectivity returns. It compares the shorter side of the original and delivered images, using the smaller value and favoring the registrable domain on ties. Turn off “Prefer high-resolution icons” in Customize home → Layout → Icons. Verify that online icon lookups stop throughout OpenTag and that the cache remains. Resetting Home should turn the feature back on.
 
 Select visible text on a regular web page, invoke Quick Search with its shortcut and choose “Save this page”. Edit the prefilled note and choose “Suggest tags locally”. Add the tags 前端 and frontend to separate test bookmarks. In Tags → Tag review, select the suggested merge, check the affected count and choose “Merge selected tags”.
 

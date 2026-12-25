@@ -164,6 +164,8 @@ h1 { font-size: 28px; font-weight: 700; letter-spacing: .2px; line-height: 1.35;
 .card-top { display: flex; align-items: center; gap: 13px; min-width: 0; }
 .site { flex: none; width: 39px; height: 39px; position: relative; display: grid; place-items: center; z-index: 1; cursor: pointer; }
 .site-icon { width: 36px; height: 36px; object-fit: contain; }
+img.site-icon.initial { overflow: hidden; }
+img.site-icon.initial::before { content: attr(alt); display: grid; place-items: center; width: 100%; height: 100%; }
 .initial { border-radius: 10px; display: grid; place-items: center; background: var(--tint); font-size: 19px; font-weight: 600; color: var(--blue); }
 .pick { opacity: 0; position: absolute; inset: -9px auto auto -9px; box-shadow: 0 0 0 2px white; }
 .card:hover .pick, .pick:focus, .picking .pick { opacity: 1; }

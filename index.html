@@ -7,6 +7,7 @@
   <title>OpenTag</title>
   <link rel="icon" href="assets/logo.svg">
   <link rel="stylesheet" href="home.css">
+  <link rel="stylesheet" href="home-settings.css">
   <script defer src="assets/icons.js"></script>
   <script defer src="assets/pinyin-pro.js"></script>
   <script defer src="i18n.js"></script>
@@ -14,27 +15,35 @@
   <script defer src="demo.js"></script>
   <script defer src="store.js"></script>
   <script defer src="ui.js"></script>
+  <script defer src="home-settings.js"></script>
   <script defer src="home.js"></script>
 </head>
 <body class="home">
   <header>
     <div class="brand"><img src="assets/logo.svg" alt="">OpenTag</div>
-    <a class="glass" href="library.html"><span data-icon="layout-grid"></span><span data-i18n="homeManage">书签管理</span></a>
+    <div class="glass shortcuts">
+      <button data-list="sites" data-icon="globe" aria-controls="top-list" aria-expanded="false" data-i18n-aria="homeLinks" data-i18n-title="homeLinks" hidden></button>
+      <button data-list="bookmarks" data-icon="bookmark" aria-controls="top-list" aria-expanded="false" data-i18n-aria="homeBookmarks" data-i18n-title="homeBookmarks" hidden></button>
+      <button data-list="history" data-icon="clock-3" aria-controls="top-list" aria-expanded="false" data-i18n-aria="homeHistory" data-i18n-title="homeHistory" hidden></button>
+      <a id="ai" href="library.html#ai" data-icon="sparkles" data-i18n-aria="aiTagging" data-i18n-title="aiTagging"></a>
+      <a id="manage" href="library.html" data-i18n-aria="homeManage" data-i18n-title="homeManage"><span data-icon="layout-grid"></span><span data-i18n="homeManage">书签管理</span></a>
+    </div>
     <button class="glass" id="customize" data-icon="settings" data-i18n-aria="homeCustomize" data-i18n-title="homeCustomize"></button>
+    <div class="popup" id="top-list" hidden></div>
   </header>
   <main>
-    <div id="clock"><time></time><div id="date"></div></div>
+    <div id="clock"><time><span></span><small></small></time><div id="date"></div></div>
     <section id="search-area">
       <div class="modes" role="group" data-i18n-aria="homeMode">
-        <button data-mode="web" data-i18n="homeWeb">网页</button>
-        <button data-mode="bookmarks" data-i18n="homeBookmarks">书签</button>
-        <button data-mode="images" data-i18n="homeImages">图片</button>
-        <button data-mode="videos" data-i18n="homeVideos">视频</button>
+        <button data-mode="web"><span data-icon="globe"></span><span data-i18n="homeWeb">网页</span></button>
+        <button data-mode="bookmarks"><span data-icon="bookmark"></span><span data-i18n="homeBookmarks">书签</span></button>
+        <button data-mode="images"><span data-icon="image"></span><span data-i18n="homeImages">图片</span></button>
+        <button data-mode="videos"><span data-icon="circle-play"></span><span data-i18n="homeVideos">视频</span></button>
       </div>
       <form id="search" role="search" autocomplete="off">
         <button type="button" id="engine" aria-expanded="false" aria-controls="engines" data-i18n-aria="homeEngine"></button>
         <span id="local" data-icon="bookmark" hidden></span>
-        <input id="query" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="matches" autofocus spellcheck="false" enterkeyhint="search">
+        <input id="query" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="matches" spellcheck="false" enterkeyhint="search">
         <button type="button" id="clear" data-icon="x" data-i18n-aria="homeClear" hidden></button>
         <button id="submit" data-icon="search" data-i18n-aria="homeSearch"></button>
       </form>
@@ -53,27 +62,38 @@
     </section>
     <section id="links" data-i18n-aria="homeLinks">
       <div id="sites"></div>
-      <div id="pages"></div>
+      <div id="pager" hidden>
+        <button id="previous" data-icon="chevron-right" data-i18n-aria="homePrevious"></button>
+        <div id="pages"></div>
+        <button id="next" data-icon="chevron-right" data-i18n-aria="homeNext"></button>
+      </div>
     </section>
     <div id="status" role="status"></div>
   </main>
+  <button class="glass" id="shuffle" data-icon="shuffle" data-i18n-title="homeShuffle" data-i18n-aria="homeShuffle"></button>
   <dialog id="preferences" aria-labelledby="prefs-title">
+    <div class="heading">
+      <strong id="prefs-title" data-i18n="homeCustomize"></strong>
+      <span class="auto-save"><span data-icon="check"></span><span data-i18n="homeAutoSave"></span></span>
+      <button id="close-prefs" data-icon="x" data-i18n-aria="close" autofocus></button>
+    </div>
+    <div id="pref-tabs" role="tablist" data-i18n-aria="settingsCategoryAria">
+      <button role="tab" id="appearance-tab" aria-controls="appearance" data-i18n="homeAppearance" aria-selected="true"></button>
+      <button role="tab" id="layout-tab" aria-controls="layout" data-i18n="homeLayout" aria-selected="false" tabindex="-1"></button>
+      <button role="tab" id="search-tab" aria-controls="search-prefs" data-i18n="homeSearch" aria-selected="false" tabindex="-1"></button>
+      <button role="tab" id="general-tab" aria-controls="general" data-i18n="menuGeneral" aria-selected="false" tabindex="-1"></button>
+    </div>
+    <div id="pref-sections"></div>
+    <footer>
+      <button id="reset" aria-haspopup="dialog"><span data-icon="rotate-ccw"></span><span data-i18n="homeReset"></span></button>
+      <button id="done" data-i18n="homeDone"></button>
+    </footer>
+  </dialog>
+  <dialog id="reset-home" aria-labelledby="reset-title">
     <form method="dialog">
-      <div class="heading"><strong id="prefs-title" data-i18n="homeCustomize"></strong><button data-icon="x" data-i18n-aria="close"></button></div>
-      <fieldset><legend data-i18n="homeBackground"></legend>
-        <div class="walls">
-          <button type="button" data-wall="forest"><span data-i18n="homeForest"></span></button>
-          <button type="button" data-wall="sky"><span data-i18n="homeSky"></span></button>
-          <button type="button" data-wall="dusk"><span data-i18n="homeDusk"></span></button>
-        </div>
-      </fieldset>
-      <label class="toggle"><span data-i18n="homeClock"></span><input type="checkbox" name="clock"></label>
-      <label class="toggle"><span data-i18n="homeLinks"></span><input type="checkbox" name="links"></label>
-      <label class="toggle"><span data-i18n="homeStars"></span><input type="checkbox" name="stars"></label>
-      <div id="suggest-pref" hidden>
-        <label class="toggle"><span data-i18n="homeSuggest"></span><input type="checkbox" id="suggest-toggle" aria-describedby="suggest-hint"></label>
-        <div class="hint" id="suggest-hint"></div>
-      </div>
+      <strong id="reset-title" data-i18n="homeResetTitle"></strong>
+      <div class="hint" data-i18n="homeResetHint"></div>
+      <div class="controls"><button value="cancel" autofocus data-i18n="cancel"></button><button type="submit" value="reset" data-i18n="homeReset"></button></div>
     </form>
   </dialog>
   <dialog id="add-site" aria-labelledby="add-title">

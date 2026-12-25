@@ -1,4 +1,8 @@
 const icons = {
+  'circle-play': '<circle cx="12" cy="12" r="9.5"/><path d="M10 8.5v7l6-3.5z"/>',
+  'image': '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-4-4a2 2 0 0 0-3 0L4 21"/>',
+  'type': '<path d="M4 7V4h16v3M12 4v16M8 20h8"/>',
+  'shuffle': '<path d="M3 6h2a4 4 0 0 1 3.2 1.6L9 9m6 6 1 1.4a4 4 0 0 0 3.2 1.6H21M3 18h2a4 4 0 0 0 3.2-1.6l7.6-8.8A4 4 0 0 1 19 6h2M18 3l3 3-3 3m0 6 3 3-3 3"/>',
   'message-square': '<path d="M20 3H4a2 2 0 0 0-2 2v16l5-4h13a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z"/><path d="M7 8h10M7 12h6"/>',
   'keyboard': '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12.5h.1M10 12.5h.1M14 12.5h.1M18 12.5h.1M9 16h6"/>',
   'bookmark': '<path d="M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z" />',

@@ -398,4 +398,9 @@ Store.watch(() => {
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(() => refresh().catch(report), 200);
 });
-refresh().catch(report);
+const pageReady = new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve));
+Promise.all([refresh(), pageReady]).then(() => {
+  if (location.hash !== '#ai') return;
+  history.replaceState(null, '', location.pathname + location.search);
+  actions.ai();
+}).catch(report);

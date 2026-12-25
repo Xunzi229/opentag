@@ -46,13 +46,186 @@ function setBusy(button, busy) {
   else button.removeAttribute('aria-busy');
 }
 
-function siteIcon(item) {
-  const brand = siteBrands.get(item.host);
-  let source = '';
-  if (brand) source = `assets/sites/${brand}.png`;
-  else if (Store.native && Core.safeUrl(item.url)) source = chrome.runtime.getURL('_favicon/') + '?pageUrl=' + encodeURIComponent(item.url) + '&size=64';
-  return source ? `<img class="site-icon" src="${esc(source)}" loading="lazy" alt="">` : `<span class="site-icon initial">${esc((item.host || item.title || '?')[0].toUpperCase())}</span>`;
-}
+const SiteIcons = (() => {
+  const iconRequests = new Map();
+  const selectedIcons = new Map();
+  const iconLifetime = 7 * 24 * 60 * 60 * 1000;
+  const retryDelay = 5 * 60 * 1000;
+  const maxIconSize = 256;
+  const visible = new Set();
+  let iconCache, lastOnline = 0;
+  const readEnabled = () => JSON.parse(localStorage.getItem('home'))?.hdIcons !== false;
+  let enabled = readEnabled();
+
+  function render(item) {
+    const host = item.host || Core.host(item.url);
+    const brand = siteBrands.get(host);
+    if (brand) return `<img class="site-icon" src="assets/sites/${brand}.png" loading="lazy" alt="">`;
+    const safe = Core.safeUrl(item.url);
+    const local = Store.native && safe ? chrome.runtime.getURL('_favicon/') + '?pageUrl=' + encodeURIComponent(item.url) + '&size=64' : '';
+    if (!safe || !/\.[a-z][a-z0-9-]+$/.test(host) ||
+        /\.(?:localhost|local|localdomain|lan|home|internal|corp|intranet|arpa|onion|test|invalid|example)$/.test(host)) {
+      return local ? `<img class="site-icon" src="${esc(local)}" loading="lazy" alt="">` :
+        `<span class="site-icon initial">${esc((host || item.title || '?')[0].toUpperCase())}</span>`;
+    }
+    return `<img is="opentag-icon" class="site-icon" data-host="${esc(host)}" data-local="${esc(local)}" alt="${esc(host[0].toUpperCase())}">`;
+  }
+
+  function iconDomain(host) {
+    const labels = host.split('.');
+    if (labels.length < 3 || !globalThis.Origin?.from) return host;
+    // 由浏览器识别同站边界，避免把不同网站合并到 co.uk 等公共后缀。
+    const origin = Origin.from('https://' + host);
+    for (let i = labels.length - 2; i > 0; i--) {
+      const domain = labels.slice(i).join('.');
+      if (origin.isSameSite(Origin.from('https://' + domain))) return domain;
+    }
+    return host;
+  }
+
+  const observer = new IntersectionObserver(entries => {
+    for (const {target,isIntersecting} of entries) {
+      if (!isIntersecting || !target.isConnected || !target.dataset.hd) {
+        visible.delete(target);
+        continue;
+      }
+      visible.add(target);
+      loadIcon(target);
+    }
+  });
+
+  function stopLoading(image) {
+    observer.unobserve(image);
+    visible.delete(image);
+    delete image.dataset.hd;
+  }
+
+  customElements.define('opentag-icon',class extends HTMLImageElement {
+    connectedCallback() {
+      this.refresh();
+    }
+    disconnectedCallback() {
+      stopLoading(this);
+    }
+    refresh() {
+      const {host,local} = this.dataset;
+      // 搜索结果会随输入重绘，直接显示已选图标，避免闪回首字母。
+      const selected = enabled && selectedIcons.get(host);
+      const domain = enabled && !selected && iconDomain(host);
+      const brand = siteBrands.get(domain);
+      if (!enabled || selected || brand) {
+        stopLoading(this);
+        this.show(brand ? `assets/sites/${brand}.png` : selected || local);
+        return;
+      }
+      this.dataset.hd = domain === host ? domain : domain + ' ' + host;
+      this.show('');
+      observer.observe(this);
+    }
+    show(src) {
+      this.classList.toggle('initial',!src);
+      this.alt = src ? '' : this.dataset.host[0].toUpperCase();
+      if (src) this.src = src;
+      else this.removeAttribute('src');
+    }
+  },{extends:'img'});
+
+  function sync() {
+    const next = readEnabled();
+    if (next === enabled) return;
+    enabled = next;
+    for (const image of document.querySelectorAll('img[is="opentag-icon"]')) image.refresh();
+  }
+  window.addEventListener('storage',event => { if (event.key === 'home') sync(); });
+  window.addEventListener('online',() => {
+    lastOnline = Date.now();
+    for (const image of visible) loadIcon(image);
+  });
+
+  function isVisible(image) {
+    return visible.has(image) && !image.closest('[inert],[hidden],dialog:not([open])');
+  }
+
+  async function loadIcon(image) {
+    const best = await bestIcon(image.dataset.hd.split(' '),iconForHost,() => isVisible(image));
+    if (!isVisible(image)) return;
+    image.show(best ? best.src : image.dataset.local);
+    if (best) {
+      selectedIcons.set(image.dataset.host,best.src);
+      stopLoading(image);
+    }
+  }
+
+  async function bestIcon(sources,load,needed) {
+    let best;
+    for (const source of sources) {
+      if (!needed()) return;
+      const candidate = await load(source);
+      // 同尺寸保留先查的主域名或首选图源。两个服务输出的上限均为 256px。
+      if (candidate && (!best || candidate.size > best.size)) best = candidate;
+      if (best?.size >= maxIconSize) break;
+    }
+    return best;
+  }
+
+  async function iconForHost(host) {
+    if (!iconRequests.has(host)) {
+      // 首页、管理页和网页内的快捷搜索共享同一把域名锁。
+      const request = navigator.locks.request('opentag-icon:' + host,() => fetchIcon(host));
+      iconRequests.set(host,request.then(icon => icon && {size:icon.size,src:URL.createObjectURL(icon.blob)}).catch(() => null));
+    }
+    const result = await iconRequests.get(host);
+    if (!result) iconRequests.delete(host);
+    return result;
+  }
+
+  async function fetchIcon(host) {
+    iconCache ??= window.caches?.open('opentag-icons').catch(() => null);
+    const cache = await iconCache;
+    const key = 'https://' + host + '/';
+    const cached = await cache?.match(key).catch(() => null);
+    const cachedAt = Number(cached?.headers.get('X-Cached-At'));
+    // 暂存查空结果，避免每次输入搜索词都重新查询同一域名。恢复联网后允许立即重试。
+    if (cached?.status === 204 && cachedAt > lastOnline && Date.now() - cachedAt < retryDelay) return;
+    const previous = cached?.status === 200 && {size:Number(cached.headers.get('X-Icon-Size')),blob:await cached.blob()};
+    if (previous?.size && Date.now() - cachedAt < iconLifetime) return previous;
+
+    const domain = encodeURIComponent(host);
+    const urls = ['https://icon.horse/icon/' + domain + '?fallback=404','https://icon0.eu/domain/' + domain + '?sz=' + maxIconSize];
+    const needed = () => Array.from(visible).some(image => isVisible(image) && image.dataset.hd.split(' ').includes(host));
+    const candidate = await bestIcon(urls,url => fetchIconImage(url).catch(() => null),needed);
+    if (!candidate) {
+      if (!previous && navigator.onLine && needed()) {
+        const empty = new Response(null,{status:204,headers:{'X-Cached-At':Date.now()}});
+        await cache?.put(key,empty).catch(() => {});
+      }
+      return previous;
+    }
+    const best = previous && previous.size > candidate.size ? previous : candidate;
+    const headers = {'X-Cached-At':Date.now(),'X-Icon-Size':best.size};
+    await cache?.put(key,new Response(best.blob,{headers})).catch(() => {});
+    return best;
+  }
+
+  async function fetchIconImage(url) {
+    const response = await fetch(url,{
+      credentials:'omit', referrerPolicy:'no-referrer', redirect:'error', signal:AbortSignal.timeout(4000)
+    });
+    if (!response.ok || response.headers.get('X-Icon-Fallback') === 'true' || response.headers.get('X-Icons-Fallback') === '1') return;
+    const blob = await response.blob();
+    if (blob.type !== 'image/png') return;
+    const image = await createImageBitmap(blob);
+    // 放大后的 PNG 不能按输出尺寸参与比较。
+    const source = response.headers.get('X-Icon-Source-Size');
+    const original = source && source !== 'vector' ? source.split('x').map(Number) : [];
+    const size = Math.min(image.width,image.height,...original);
+    image.close();
+    if (size >= 32) return {size,blob};
+  }
+
+  return {render,sync,get enabled() { return enabled; }};
+})();
+const siteIcon = SiteIcons.render;
 
 async function confirmAI(settings, purpose, signal, count, previewText) {
   const target = purpose === 'models' ? AI.apiUrl(settings, 'models') : AI.endpoint(settings);
