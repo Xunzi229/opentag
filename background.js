@@ -44,7 +44,7 @@ async function openQuickSearch(tab) {
   if (opening || !tab?.active) return;
   opening = true;
   try {
-    if (tab.url === homeUrl) return await openHome(tab);
+    if (tab.url === homeUrl) return await chrome.runtime.sendMessage({type:'focus-home', tabId:tab.id, shortcut:true});
     if (await showInTab(tab).catch(() => false)) return;
     const {openHomeOnFailure} = await Store.quickOptions();
     if (openHomeOnFailure) await openHome(tab);

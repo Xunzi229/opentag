@@ -3,7 +3,7 @@ const QuickSearch = (() => {
   if (embedded && window === window.top) return;
   let copyModifier = Store.defaultCopyModifier;
   const isCopyMod = event => event[copyModifier];
-  const newTabModifier = (key = copyModifier) => key === 'shiftKey' ? 'altKey' : 'shiftKey';
+  const newTabModifier = (key = copyModifier) => Store.newTabModifier(key);
   if (embedded) document.documentElement.classList.add('quick-embedded');
   let overlayPort;
   const panel = document.createElement(embedded ? 'section' : 'dialog');

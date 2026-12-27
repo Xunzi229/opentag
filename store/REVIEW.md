@@ -36,7 +36,7 @@ No. All executable code ships in the package. Online icons are decoded as PNG im
 - 本机按域名缓存最佳图标、分辨率和获取时间，7 天内复用。查不到图标时记录查询时间，5 分钟内避免重复请求，恢复联网后可提前重试。比较清晰度时取原图短边和下载图短边的较小值，相同时优先使用主域名图标。在「自定义首页 → 布局 → 图标」关闭「优先使用高清图标」，检查各处均停止联网查询图标且保留缓存。还原首页设置后应重新开启。
 - 用户活动：仅在本机统计通过 OpenTag 打开书签的时间和次数；不记录宿主网页键盘或鼠标活动。
 - 网站内容及用户提供的文本包括书签标题、目录、分类、提示词和收藏时的可选摘录。摘录默认在本机处理，预填可编辑的备注。仅在用户预览并逐次同意后才将摘录发给指定的 AI 服务。后台打标、历史书签批处理和导入均不读取网页或发送摘录。
-- 首页书签模式始终在本机搜索。网页、图片和视频搜索默认在提交时才将关键词发送给所选引擎。联网建议按引擎单独授权，开启后会在输入时将当前文字发送给所选引擎，即使用户未提交搜索。
+- 首页书签模式始终在本机搜索。网页、图片和视频搜索默认在提交时才将关键词发送给所选引擎。仅内置引擎支持联网建议，逐个授权后可在输入时收到文字。自定义引擎的名称和网址模板保存在本机，无需新增权限。仅提交时将编码后的关键词填入指定网址。引擎图标沿用全局高清图标设置。
 - 本地自学习使用其他书签的域名、目录、标题关键词、分类和标签。AI 语义体检每次单独征得同意，只提供标签名和使用次数。用户核对并勾选合并建议后才写入。
 - 不主动收集姓名、支付、健康或精确定位数据。用户自行输入的提示词或标题可能包含个人信息。核对控制台对「处理」「收集」「传输」的最新定义，再由发布者确认数据用途、不得出售及有限使用声明。
 
@@ -44,7 +44,9 @@ No. All executable code ships in the package. Online icons are decoded as PNG im
 
 无需登录或付费即可测试核心功能。建议使用独立测试配置，在书签栏中新建两个相同的 `https://example.org/` 书签，分别命名为「设计文档」和「设计参考」。等待约 5 秒，点击扩展图标，在搜索首页用书签搜索输入 `sheji`，检查两个结果。点击「书签管理」，检查本地标签。点击「重复书签」选择多余项，确认删除一个测试书签，再从「回收站」恢复。只操作测试数据。
 
-在首页「网页」模式输入测试词，忽略授权提示，确认未发出建议请求。用首页齿轮菜单开启建议并授权当前引擎，输入测试词检查建议。关闭建议或切换到「书签」模式，确认输入时不再请求建议。
+在首页「网页」模式选择内置引擎，输入测试词，忽略授权提示，确认未发出建议请求。用首页齿轮菜单开启建议并授权当前引擎，输入测试词检查建议。关闭建议或切换到「书签」模式，确认输入时不再请求建议。
+
+在引擎菜单底部点击「管理搜索引擎」，添加网页搜索地址为 `https://example.org/?q=%s` 的测试引擎。选中它，确认未配置的图片和视频模式不可用。输入 `a&b` 时应无联网建议请求，提交后网址应包含 `q=a%26b`。在「自定义首页 → 搜索」删除测试引擎。
 
 在普通网页选中一段可见文字，按快捷键打开快捷搜索，点击「收藏当前页」。核对并修改预填备注，点击「本地推荐标签」。给两条测试书签分别添加「前端」和「frontend」，在「标签管理 → 标签体检」查看建议。勾选条目，核对影响数量，点击「合并所选标签」。
 
@@ -54,7 +56,9 @@ No. All executable code ships in the package. Online icons are decoded as PNG im
 
 No sign-in, payment or API key is required for the core flow. To change languages, open 书签管理 (Bookmark Manager) from the search home page and go to Settings → General. Use a disposable browser profile. Save two bookmarks for https://example.org/ named 设计文档 and 设计参考. Wait about five seconds for local tagging. Click the extension icon and search bookmarks for sheji on the home page. By default, the shortcut opens the search home page and focuses the search field when the overlay is unavailable. Disable this option in Settings → Quick Search → Shortcut and verify that the shortcut leaves you on the same tab without opening another one. OpenTag leaves the default new tab page unchanged. Open 书签管理 (Bookmark Manager). In 重复书签 (Duplicates), select one test copy, delete it after confirmation and restore it from 回收站 (Trash). Do not test deletion on personal data.
 
-In Web mode on the home page, type a test query and dismiss the prompt. Verify there are no suggestion requests. Use the gear icon to enable suggestions and grant access for the selected engine. Type to see suggestions. Turn them off or switch to Bookmarks and verify that typing no longer triggers requests.
+In Web mode on the home page, select a built-in engine, type a test query and dismiss the prompt. Verify there are no suggestion requests. Use the gear icon to enable suggestions and grant access for the selected engine. Type to see suggestions. Turn them off or switch to Bookmarks and verify that typing no longer triggers suggestion requests.
+
+Choose “Manage search engines” at the bottom of the engine menu. Add a test engine with `https://example.org/?q=%s` as its only search URL. Select it and verify that Images and Videos are unavailable. Typing `a&b` should trigger no suggestion requests. Submit and check that the URL contains `q=a%26b`. Remove the test engine under Customize home → Search.
 
 High-resolution icons are on by default. Home, Bookmark Manager and Quick Search, including the in-page overlay, share a local cache. OpenTag uses custom and bundled icons directly. Only other visible icons may trigger lookups, independently of search suggestions. On supported browsers, OpenTag checks the registrable domain first and may try the original subdomain if the icon falls short of 256 pixels. For each domain it tries Icon Horse first, then icon0 if needed to reach 256 pixels. Icon Horse logs the domain and IP address. icon0 uses IP addresses for rate limiting. Requests omit bookmark titles, URL paths, query parameters, search terms, tags and cookies.
 

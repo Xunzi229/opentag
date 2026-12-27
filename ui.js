@@ -273,6 +273,70 @@ async function confirmAI(settings, purpose, signal, count, previewText) {
   }
 }
 
+function bindBackup({show,notify,report,imported}) {
+  const exportBtn = document.querySelector('#backup-export');
+  const importBtn = document.querySelector('#backup-import');
+  const backupFile = document.querySelector('#backup-file');
+  exportBtn.onclick = async () => {
+    setBusy(exportBtn, true);
+    try {
+      const { bytes, filename, summary } = await Store.exportBackup();
+      const blob = new Blob([bytes], { type: 'application/octet-stream' });
+      const href = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = href;
+      link.download = filename;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(href), 1000);
+      notify(t('backupExported', summary));
+    } catch (error) { report(error); }
+    finally {
+      setBusy(exportBtn, false);
+      exportBtn.focus({preventScroll:true});
+    }
+  };
+  importBtn.onclick = () => {
+    backupFile.value = '';
+    backupFile.click();
+  };
+  backupFile.onchange = async () => {
+    const file = backupFile.files?.[0];
+    backupFile.value = '';
+    if (!file) return;
+    setBusy(importBtn, true);
+    try {
+      const { payload, summary } = await Store.parseBackup(file);
+      const exportedTime = summary.exportedAt ? new Date(summary.exportedAt).toLocaleString(I18n.locale()) : '-';
+      show(t('backupConfirmTitle'), `
+        <div class="hint">${esc(t('backupFileMeta', { time: exportedTime, version: summary.appVersion || '-' }))}<br>${esc(t('backupSummaryLine', summary))}</div>
+        <div class="mode-options">
+          <label><input type="radio" name="backupMode" value="merge" checked>${esc(t('backupModeMerge'))}</label>
+          <label><input type="radio" name="backupMode" value="replace">${esc(t('backupModeReplace'))}</label>
+        </div>
+        ${check(t('backupRestoreSettings'), 'restoreSettings', true)}
+        ${summary.bin ? check(t('backupRestoreBin'), 'restoreBin', true) : ''}
+        <p class="muted">${esc(t('backupNoKeyNote'))}</p>`, {
+        label: t('backupApplyBtn'),
+        async submit(values) {
+          const outcome = await Store.importBackup(payload, {
+            mode: values.backupMode,
+            includeSettings: Boolean(values.restoreSettings),
+            includeBin: Boolean(values.restoreBin)
+          });
+          await imported(outcome);
+          notify(outcome.unmatched ? t('backupImportedUnmatched', outcome) : t('backupImported', outcome));
+        }
+      });
+    } catch (error) { report(error); }
+    finally {
+      setBusy(importBtn, false);
+      importBtn.focus({preventScroll:true});
+    }
+  };
+}
+
 function bindPageSuggestions(form, {url, context}, {signal, library, config, id}) {
   const excerpt = context?.excerpt;
   const fields = form.elements;

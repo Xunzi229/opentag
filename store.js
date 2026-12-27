@@ -303,6 +303,7 @@ const Store = (() => {
     ? { metaKey: 'Command (⌘) + Return', altKey: 'Option (⌥) + Return', ctrlKey: 'Control (⌃) + Return', shiftKey: 'Shift (⇧) + Return' }
     : { altKey: 'Alt+Enter', ctrlKey: 'Ctrl+Enter', shiftKey: 'Shift+Enter' };
   const defaultCopyModifier = isMac ? 'metaKey' : /\bWin(?:dows|32|64)\b/i.test(platform) ? 'altKey' : 'ctrlKey';
+  const newTabModifier = key => key === 'shiftKey' ? 'altKey' : 'shiftKey';
 
   async function quickCopyModifier(value) {
     const name = 'quickCopyModifier';
@@ -415,6 +416,19 @@ const Store = (() => {
         themePref = changes[themeKey].newValue;
         try { if (typeof localStorage !== 'undefined') localStorage.setItem(themeLocalKey, themePref); } catch {}
         applyTheme(themePref);
+      }
+    });
+  }
+
+  function watchInterface(onTheme, onLanguage) {
+    window.addEventListener('storage', ({key, newValue}) => {
+      if (key === themeLocalKey) {
+        themePref = newValue || 'auto';
+        applyTheme();
+        onTheme();
+      } else if (key === I18n.storageKey && newValue !== I18n.pref()) {
+        I18n.set(newValue);
+        onLanguage();
       }
     });
   }
@@ -776,9 +790,9 @@ const Store = (() => {
     } else window.addEventListener('storage', refresh);
   }
 
-  const version = (native && chrome.runtime.getManifest?.().version) || '0.0.7.11';
+  const version = (native && chrome.runtime.getManifest?.().version) || '0.0.7.18';
 
   return { native, version, load, snapshot, change, patch, recordOpen, pageForBookmark, edit, remove, restore, settings, aiConsents, grantAiConsent, clearAiConsents,
-    quickOptions, quickCopyModifier, copyModifiers, copyModifierNames, defaultCopyModifier, quickOpacity, defaultQuickOpacity, language, theme, themePref: () => themePref, resolveTheme, applyTheme,
-    exportBackup, parseBackup, importBackup, backupExtension, watch };
+    quickOptions, quickCopyModifier, copyModifiers, copyModifierNames, defaultCopyModifier, newTabModifier, quickOpacity, defaultQuickOpacity, language, theme, themePref: () => themePref, resolveTheme, applyTheme,
+    exportBackup, parseBackup, importBackup, backupExtension, watch, watchInterface };
 })();

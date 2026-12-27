@@ -1,4 +1,5 @@
 const ShortcutSettings = (() => {
+  const $ = selector => document.querySelector(selector);
   const command = 'quick-search';
   const isMac = /Mac|iPhone|iPad|iPod/i.test(navigator.userAgentData?.platform || navigator.platform || navigator.userAgent);
   const suggested = isMac ? 'Control+Shift+F' : 'Ctrl+Shift+F';
@@ -8,6 +9,7 @@ const ShortcutSettings = (() => {
   const badge = $('#shortcut-warning');
   let shortcut = '';
   let warning = '';
+  let currentTab = 'quick-tab-shortcut';
   let testTimer;
   let refreshOpacityPreview = () => {};
 
@@ -24,8 +26,10 @@ const ShortcutSettings = (() => {
   }
 
   function display() {
-    trigger.querySelector('kbd').textContent = shortcut || t('quickSearch');
-    trigger.title = shortcut ? t('quickTriggerTitleKey', { shortcut }) : t('quickTriggerTitleNoKey');
+    if (trigger) {
+      trigger.querySelector('kbd').textContent = shortcut || t('quickSearch');
+      trigger.title = shortcut ? t('quickTriggerTitleKey', { shortcut }) : t('quickTriggerTitleNoKey');
+    } else $('#home-quick-binding').textContent = shortcut || t('unbound');
     const label = shortcut ? t('shortcutConflict') : t('shortcutUnset');
     for (const tag of [badge, $('#settings-shortcut-badge')]) {
       if (!tag) continue;
@@ -62,7 +66,7 @@ const ShortcutSettings = (() => {
       }
     }
     if (shortcut !== binding || warning !== issue) {
-      if (issue && !modal.open) notify(t('shortcutCheckNotify'));
+      if (trigger && issue && !modal.open) notify(t('shortcutCheckNotify'));
       shortcut = binding;
       warning = issue;
       testResult('');
@@ -98,7 +102,7 @@ const ShortcutSettings = (() => {
               </div>
             </div>
           </div>
-          <label class="inline"><input type="checkbox" id="quick-home-fallback" disabled>${esc(t('quickHomeFallback'))}</label>
+          <label class="inline toggle"><input type="checkbox" id="quick-home-fallback" disabled>${esc(t('quickHomeFallback'))}</label>
           ${Store.native ? `
             <div class="shortcut-group-foot">
               <div class="inline">
@@ -108,7 +112,7 @@ const ShortcutSettings = (() => {
               <p class="shortcut-group-note">${esc(t('shortcutDefaultDesc', { shortcut: suggestedHint }))} ${esc(t('shortcutScopeNote'))}</p>
             </div>
             <p class="hint" id="shortcut-result" role="status" hidden></p>`
-            : `<p class="shortcut-group-note">${esc(t('shortcutDemoNote'))}</p>`}
+            : `<p class="shortcut-group-note">${esc(t(trigger ? 'shortcutDemoNote' : 'homeShortcutDemo'))}</p>`}
         </section>
 
         <section class="shortcut-group">
@@ -196,10 +200,11 @@ const ShortcutSettings = (() => {
       </div>`;
   }
 
-  async function mountOpening() {
+  async function mountOpening(report) {
     const scope = $('#quick-tab-scope');
     const omnibox = $('#quick-omnibox');
     const grant = $('#quick-grant-tabs');
+    const fallback = $('#quick-home-fallback');
     const status = $('#quick-tab-status');
     const note = $('#quick-omnibox-note');
     const permission = {permissions:['tabs']};
@@ -215,7 +220,7 @@ const ShortcutSettings = (() => {
       note.textContent = t(omnibox.value === 'off' ? 'omniboxOffNote' : 'omniboxExample');
     }
     for (const [input, key, field = 'value'] of [
-      [scope,'tabScope'], [omnibox,'omnibox'], [$('#quick-home-fallback'),'openHomeOnFailure','checked']
+      [scope,'tabScope'], [omnibox,'omnibox'], [fallback,'openHomeOnFailure','checked']
     ]) {
       input[field] = options[key];
       input.disabled = !Store.native;
@@ -242,44 +247,47 @@ const ShortcutSettings = (() => {
     };
   }
 
-  function mount(signal) {
+  function testPassed() {
+    if (!testTimer) return false;
+    testResult(t('testShortcutPassed', { shortcut }));
+    return true;
+  }
+
+  function mount(signal,report) {
     refreshShortcut();
-    mountOpening().catch(report);
-    const tabs = $$('#quick-settings-tabs button');
-    for (const tab of tabs) tab.onclick = () => {
+    const tabs = document.querySelectorAll('#quick-settings-tabs button');
+    function selectTab(id) {
+      currentTab = id;
       for (const choice of tabs) {
-        const active = choice === tab;
+        const active = choice.getAttribute('aria-controls') === id;
         choice.classList.toggle('active', active);
         choice.setAttribute('aria-pressed', String(active));
         document.getElementById(choice.getAttribute('aria-controls')).hidden = !active;
       }
-      $('.modal-body').scrollTop = 0;
+    }
+    selectTab(currentTab);
+    for (const tab of tabs) tab.onclick = () => {
+      selectTab(tab.getAttribute('aria-controls'));
+      tab.closest('.modal-body, #pref-sections').scrollTop = 0;
     };
     const copyInput = $('#quick-copy-modifier');
     const copyDemoPill = $('#copy-demo-pill');
     const newKey = $('#quick-new-key');
     const updateCopyDemo = key => {
       if (copyDemoPill) copyDemoPill.textContent = `${Store.copyModifiers[key] || Store.copyModifiers[Store.defaultCopyModifier]}↵ ${t('quickCopyAction')}`;
-      newKey.textContent = Store.copyModifierNames[QuickSearch.newTabModifier(key)];
+      newKey.textContent = Store.copyModifierNames[Store.newTabModifier(key)];
     };
-    Store.quickCopyModifier().then(saved => {
-      copyInput.value = saved;
-      updateCopyDemo(saved);
-      copyInput.disabled = false;
-      copyInput.onchange = async () => {
-        copyInput.disabled = true;
-        try {
-          saved = await Store.quickCopyModifier(copyInput.value);
-          updateCopyDemo(saved);
-        } catch (error) {
-          copyInput.value = saved;
-          updateCopyDemo(saved);
-          report(error);
-        } finally {
-          copyInput.disabled = false;
-        }
-      };
-    }).catch(report);
+    let saved;
+    copyInput.onchange = async () => {
+      copyInput.disabled = true;
+      try {
+        saved = await Store.quickCopyModifier(copyInput.value);
+        updateCopyDemo(saved);
+      } catch (error) {
+        copyInput.value = saved;
+        report(error);
+      } finally { copyInput.disabled = false; }
+    };
     const opacityInput = $('#quick-opacity');
     const opacityValue = $('#quick-opacity-value');
     const opacityReset = $('#quick-opacity-reset');
@@ -297,10 +305,23 @@ const ShortcutSettings = (() => {
         quickSection.style.setProperty('--quick-demo-border-light', pct < 100 ? '0.55' : '0.9');
         quickSection.style.setProperty('--quick-demo-border-dark', pct < 100 ? '0.16' : '0.12');
       }
-      QuickSearch.applyOpacity(pct);
+      if (trigger) QuickSearch.applyOpacity(pct);
     }
-    refreshOpacityPreview = () => renderOpacity(opacityInput.value);
-    Store.quickOpacity().then(renderOpacity);
+    if (trigger) refreshOpacityPreview = () => renderOpacity(opacityInput.value);
+    function syncOptions(changes) {
+      if (!changes || changes.tabScope || changes.omnibox || changes.openHomeOnFailure) mountOpening(report).catch(report);
+      if (!changes || changes.quickCopyModifier) Store.quickCopyModifier().then(key => {
+        saved = copyInput.value = key;
+        updateCopyDemo(key);
+        copyInput.disabled = false;
+      }).catch(report);
+      if (!changes || changes.quickBgOpacity) Store.quickOpacity().then(renderOpacity);
+    }
+    syncOptions();
+    if (Store.native) {
+      chrome.storage.local.onChanged.addListener(syncOptions);
+      signal.addEventListener('abort', () => chrome.storage.local.onChanged.removeListener(syncOptions), {once:true});
+    } else window.addEventListener('storage', ({key}) => syncOptions({[key]:true}), {signal});
     opacityInput.oninput = () => {
       renderOpacity(opacityInput.value);
       clearTimeout(opacitySaveTimer);
@@ -323,30 +344,31 @@ const ShortcutSettings = (() => {
       catch { report(new Error(t('openShortcutUrlError', { url: settingsUrl }))); }
     };
     $('#shortcut-test').onclick = () => {
-      testResult(t('testShortcutPrompt', { shortcut }));
+      testResult(t(trigger ? 'testShortcutPrompt' : 'homeShortcutTest', { shortcut }));
       $('#shortcut-test').disabled = true;
       testTimer = setTimeout(() => testResult(t('testShortcutTimeout'), true), 8000);
     };
-    const received = name => {
-      if (testTimer && name === command) testResult(t('testShortcutPassed', { shortcut }));
-    };
+    signal.addEventListener('abort', () => testResult(''), {once:true});
+    if (!trigger) return;
+    const received = name => { if (name === command) testPassed(); };
     chrome.commands.onCommand.addListener(received);
-    signal.addEventListener('abort', () => {
-      chrome.commands.onCommand.removeListener(received);
-      testResult('');
-    }, { once:true });
+    signal.addEventListener('abort', () => chrome.commands.onCommand.removeListener(received), {once:true});
   }
 
-  actions.shortcuts = () => actions.settings('quick');
-
   if (Store.native) {
-    window.addEventListener('focus', refreshShortcut);
+    const refreshVisible = () => {
+      if (trigger || $('#preferences[open] #search-prefs:not([hidden])')) refreshShortcut();
+    };
+    window.addEventListener('focus', refreshVisible);
     chrome.tabs.getCurrent().then(current => {
       chrome.tabs.onActivated.addListener(({tabId}) => {
-        if (tabId === current?.id) refreshShortcut();
+        if (tabId === current?.id) refreshVisible();
       });
     });
-  } else {
+  }
+  if (!trigger) return {html,mount,refresh:refreshShortcut,testPassed};
+  actions.shortcuts = () => actions.settings('quick');
+  if (!Store.native) {
     document.addEventListener('keydown', event => {
       if (event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey && !event.isComposing && !event.repeat && event.code === 'KeyF') {
         event.preventDefault();

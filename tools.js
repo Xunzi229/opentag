@@ -3,7 +3,7 @@ function folderContextOption(enabled, scope) {
     <p class="muted">${esc(t('folderContextDesc', { scope }))}</p></div>`;
 }
 
-function aiSettings(initialSection, resumeTagging) {
+function aiSettings(initialSection, resumeTagging, previous) {
   const section = ['general', 'ai', 'quick', 'backup'].includes(initialSection) ? initialSection : 'ai';
   const setupAI = initialSection === 'setupAI';
   const local = !config.remote && !setupAI;
@@ -148,7 +148,17 @@ function aiSettings(initialSection, resumeTagging) {
   });
   modal.classList.add('settings-dialog');
   form.elements.key.value = config.key || '';
-  let lastRemote = !local;
+  // 切换语言需要重绘弹窗，保留还未保存的打标表单。
+  if (previous) {
+    for (const field of form.querySelectorAll('#settings-section-ai [name]')) {
+      const saved = previous.elements[field.name];
+      if (field.type === 'checkbox') field.checked = saved.checked;
+      else if (field.type === 'radio') field.checked = field.value === saved.value;
+      else if (field.name === 'prompt' && saved.value && AI.isDefaultPrompt(saved.value)) field.value = AI.defaultPrompt;
+      else field.value = saved.value;
+    }
+  }
+  let lastRemote = form.elements.engine.value === 'remote';
   function update() {
     const remote = form.elements.engine.value === 'remote';
     const context = remote && form.elements.useFolderContext.checked;
@@ -174,80 +184,27 @@ function aiSettings(initialSection, resumeTagging) {
     if (event.target.closest('#settings-section-quick') || event.target.closest('#settings-section-general') || event.target.closest('#settings-section-backup')) return;
     update();
   };
-  const exportBtn = $('#backup-export');
-  const importBtn = $('#backup-import');
-  const backupFile = $('#backup-file');
-  exportBtn.onclick = async () => {
-    setBusy(exportBtn, true);
-    try {
-      const { bytes, filename, summary } = await Store.exportBackup();
-      const blob = new Blob([bytes], { type: 'application/octet-stream' });
-      const href = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = href;
-      link.download = filename;
-      document.body.append(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(href), 1000);
-      notify(t('backupExported', summary));
-    } catch (error) { report(error); }
-    finally { setBusy(exportBtn, false); }
-  };
-  importBtn.onclick = () => {
-    backupFile.value = '';
-    backupFile.click();
-  };
-  backupFile.onchange = async () => {
-    const file = backupFile.files?.[0];
-    backupFile.value = '';
-    if (!file) return;
-    setBusy(importBtn, true);
-    try {
-      const { payload, summary } = await Store.parseBackup(file);
-      const exportedTime = summary.exportedAt ? new Date(summary.exportedAt).toLocaleString(I18n.locale()) : '-';
-      show(t('backupConfirmTitle'), `
-        <div class="hint">${esc(t('backupFileMeta', { time: exportedTime, version: summary.appVersion || '-' }))}<br>${esc(t('backupSummaryLine', summary))}</div>
-        <div class="mode-options">
-          <label><input type="radio" name="backupMode" value="merge" checked>${esc(t('backupModeMerge'))}</label>
-          <label><input type="radio" name="backupMode" value="replace">${esc(t('backupModeReplace'))}</label>
-        </div>
-        ${check(t('backupRestoreSettings'), 'restoreSettings', true)}
-        ${summary.bin ? check(t('backupRestoreBin'), 'restoreBin', true) : ''}
-        <p class="muted">${esc(t('backupNoKeyNote'))}</p>`, {
-        label: t('backupApplyBtn'),
-        async submit(values) {
-          const outcome = await Store.importBackup(payload, {
-            mode: values.backupMode,
-            includeSettings: Boolean(values.restoreSettings),
-            includeBin: Boolean(values.restoreBin)
-          });
-          if (outcome.settingsRestored) {
-            state.layout = localStorage.getItem('layout') === 'list' ? 'list' : 'grid';
-            I18n.apply();
-            if (typeof QuickSearch !== 'undefined') {
-              if (QuickSearch.applyI18n) QuickSearch.applyI18n();
-              if (QuickSearch.applyOpacity) Store.quickOpacity().then(QuickSearch.applyOpacity);
-            }
-            if (typeof ShortcutSettings !== 'undefined' && ShortcutSettings.refresh) ShortcutSettings.refresh();
-          }
-          modal.close();
-          await refresh();
-          notify(outcome.unmatched ? t('backupImportedUnmatched', outcome) : t('backupImported', outcome));
+  bindBackup({
+    show,notify,report,
+    async imported(outcome) {
+      if (outcome.settingsRestored) {
+        state.layout = localStorage.getItem('layout') === 'list' ? 'list' : 'grid';
+        I18n.apply();
+        if (typeof QuickSearch !== 'undefined') {
+          if (QuickSearch.applyI18n) QuickSearch.applyI18n();
+          if (QuickSearch.applyOpacity) Store.quickOpacity().then(QuickSearch.applyOpacity);
         }
-      });
-    } catch (error) { report(error); }
-    finally { setBusy(importBtn, false); }
-  };
+        if (typeof ShortcutSettings !== 'undefined' && ShortcutSettings.refresh) ShortcutSettings.refresh();
+      }
+      modal.close();
+      await refresh();
+    }
+  });
   for (const btn of $$('#theme-options button')) {
     btn.onclick = async () => {
       const next = btn.dataset.theme;
       await Store.theme(next);
-      for (const choice of $$('#theme-options button')) {
-        const active = choice === btn;
-        choice.classList.toggle('active', active);
-        choice.setAttribute('aria-pressed', String(active));
-      }
+      syncThemeButtons();
       if (typeof QuickSearch !== 'undefined' && QuickSearch.applyOpacity) Store.quickOpacity().then(QuickSearch.applyOpacity);
       if (typeof ShortcutSettings !== 'undefined' && ShortcutSettings.refreshOpacityPreview) ShortcutSettings.refreshOpacityPreview();
     };
@@ -257,14 +214,17 @@ function aiSettings(initialSection, resumeTagging) {
       const next = btn.dataset.lang;
       if (next === I18n.pref()) return;
       await Store.language(next);
-      I18n.apply();
-      if (typeof QuickSearch !== 'undefined' && QuickSearch.applyI18n) QuickSearch.applyI18n();
-      if (typeof ShortcutSettings !== 'undefined' && ShortcutSettings.refresh) ShortcutSettings.refresh();
-      renderNav();
-      render();
-      aiSettings('general', resumeTagging);
+      applyLanguage();
     };
   }
+  modal.addEventListener('languagechange', () => {
+    const section = $('.settings-menu .active').dataset.section;
+    const tab = $('#settings-tabs .active').getAttribute('aria-controls');
+    const scroll = $('.modal-body').scrollTop;
+    aiSettings(section, resumeTagging, form);
+    if (tab !== 'connection') $(`#settings-tabs [aria-controls="${tab}"]`).click();
+    $('.modal-body').scrollTop = scroll;
+  }, {signal:controller.signal});
   const sections = $$('.settings-menu button');
   for (const item of sections) item.onclick = () => {
     for (const choice of sections) {
@@ -302,7 +262,7 @@ function aiSettings(initialSection, resumeTagging) {
     if (Store.native) form.elements.rememberKey.checked = false;
   });
   bindModelPicker(form, controller.signal, update);
-  ShortcutSettings.mount(controller.signal);
+  ShortcutSettings.mount(controller.signal,report);
   update();
   if (setupAI) (config.keyUnavailable ? form.elements.key : form.elements.endpoint).focus();
 }

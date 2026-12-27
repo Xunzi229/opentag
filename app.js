@@ -384,16 +384,34 @@ document.addEventListener('keydown', event => {
 });
 window.addEventListener('scroll', () => { popover.hidden = true; });
 window.addEventListener('resize', () => { popover.hidden = true; });
+
+function syncThemeButtons() {
+  for (const choice of $$('#theme-options button')) {
+    const active = choice.dataset.theme === Store.themePref();
+    choice.classList.toggle('active', active);
+    choice.setAttribute('aria-pressed', String(active));
+  }
+}
+
+function applyLanguage() {
+  I18n.apply();
+  modal.dispatchEvent(new Event('languagechange'));
+  if (typeof QuickSearch !== 'undefined' && QuickSearch.applyI18n) QuickSearch.applyI18n();
+  if (typeof ShortcutSettings !== 'undefined' && ShortcutSettings.refresh) ShortcutSettings.refresh();
+  if (library) { renderNav(); render(); }
+}
+
 I18n.apply();
 $('#app-version').textContent = `v${Store.version}`;
 $$('[data-icon]').forEach(span => { span.innerHTML = icon(span.dataset.icon,19); });
 Store.theme().catch(() => {});
-Store.language().then(() => {
-  I18n.apply();
-  if (typeof QuickSearch !== 'undefined' && QuickSearch.applyI18n) QuickSearch.applyI18n();
-  if (typeof ShortcutSettings !== 'undefined' && ShortcutSettings.refresh) ShortcutSettings.refresh();
-  if (library) { renderNav(); render(); }
-}).catch(() => {});
+Store.language().then(applyLanguage).catch(() => {});
+Store.watchInterface(syncThemeButtons,applyLanguage);
+window.addEventListener('storage', ({key,newValue}) => {
+  if (key !== 'layout') return;
+  state.layout = newValue === 'list' ? 'list' : 'grid';
+  updateLayout();
+});
 Store.watch(() => {
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(() => refresh().catch(report), 200);

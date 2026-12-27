@@ -10,12 +10,7 @@
   const addSite = $('#add-site');
   const topList = $('#top-list');
   const {options,save:saveOptions} = HomeSettings;
-  const providers = {
-    google: {name:'Google', web:'https://www.google.com/search?q=', images:'https://www.google.com/search?udm=2&q=', videos:'https://www.google.com/search?udm=7&q='},
-    bing: {name:'Bing', web:'https://www.bing.com/search?q=', images:'https://www.bing.com/images/search?q=', videos:'https://www.bing.com/videos/search?q='},
-    baidu: {name:'百度', web:'https://www.baidu.com/s?wd=', images:'https://image.baidu.com/search/index?tn=baiduimage&word=', videos:'https://www.baidu.com/sf/vsearch?pd=video&wd='},
-    duck: {name:'DuckDuckGo', web:'https://duckduckgo.com/?q=', images:'https://duckduckgo.com/?iax=images&ia=images&q=', videos:'https://duckduckgo.com/?iax=videos&ia=videos&q='}
-  };
+  let provider;
   const suggestUrls = {
     google: 'https://www.google.com/complete/search?client=firefox&q=',
     bing: 'https://www.bing.com/osjson.aspx?query=',
@@ -62,49 +57,71 @@
     $('#ai').hidden = !options.topAI;
   }
 
+  function updateTaggingHint(needed) {
+    const manage = $('#manage');
+    manage.classList.toggle('needs-tagging',needed);
+    manage.ariaDescription = needed ? t('homeTaggingHint') : null;
+    manage.title = needed ? '' : t('homeManage');
+  }
+
   function rememberQuery() {
     if (options.remember && query.value) localStorage.setItem('home-query',query.value);
     else localStorage.removeItem('home-query');
   }
 
   function settingsChanged(name) {
+    if (name === 'import') {
+      if (Store.native) return;
+      Store.settings().then(settings => updateTaggingHint(!settings));
+      return refresh();
+    }
+    if (name === 'language') {
+      bindPreferenceControls();
+      renderedLists.clear();
+      updateTaggingHint($('#manage').classList.contains('needs-tagging'));
+      updateClock();
+      updateMode();
+      syncSites();
+      return;
+    }
     const reset = name === 'reset';
     applyOptions();
-    if (reset) query.value = '';
+    if (reset) {
+      query.value = '';
+      for (const key of Object.keys(suggestUrls)) localStorage.removeItem('suggest:' + key);
+    }
     if (reset || name === 'remember') rememberQuery();
     if (reset || ['clock','hour12','seconds'].includes(name)) updateClock();
-    if (reset || ['mode','engine','localMatches'].includes(name)) {
-      updateMode();
-      syncSuggestions();
-    }
+    if (reset || ['mode','engine','localMatches'].includes(name)) updateMode();
     if (reset || name === 'hdIcons') SiteIcons.sync();
-    if (reset || ['layout','rows','columns','stars','showAdd'].includes(name)) {
-      page = 0;
-      renderLinks();
-    } else if (name === 'links') renderLinks();
-  }
-
-  function engineIcon(key) {
-    return `<span class="provider ${key}" aria-hidden="true">${{google:'G',bing:'b',baidu:'du',duck:'D'}[key]}</span>`;
+    const resize = ['layout','rows','columns','stars','showAdd'].includes(name);
+    if (reset || resize) page = 0;
+    if (reset || name === 'sites') syncSites();
+    else if (resize || name === 'links') renderLinks();
   }
 
   function updateMode(interactive = false) {
-    const {mode, engine} = options;
-    for (const button of document.querySelectorAll('[data-mode]')) button.setAttribute('aria-pressed',button.dataset.mode === mode);
+    closeMenus();
+    provider = HomeEngines.sync();
+    const {mode,engine} = options;
     const local = mode === 'bookmarks';
-    const provider = providers[engine];
-    const info = t('homeSuggestInfo',{name:provider.name,host:new URL(suggestUrls[engine]).host});
+    const modeSelect = $('#search-prefs [name=mode]');
+    for (const button of document.querySelectorAll('[data-mode]')) {
+      const key = button.dataset.mode;
+      button.setAttribute('aria-pressed',key === mode);
+      button.disabled = key !== 'bookmarks' && !provider[key];
+      button.title = button.disabled ? t('engineUnsupported') : '';
+      modeSelect.querySelector(`[value="${key}"]`).disabled = button.disabled;
+    }
+    modeSelect.value = mode;
+    const info = suggestUrls[engine] ? t('homeSuggestInfo',{name:provider.name,host:new URL(suggestUrls[engine]).host}) : t('engineNoSuggestions');
     $('#suggest-info').textContent = info;
-    $('#suggest-hint').textContent = Store.native ? info : t('homeSuggestionsDemo');
+    $('#suggest-hint').textContent = Store.native || !suggestUrls[engine] ? info : t('homeSuggestionsDemo');
+    syncSuggestions();
     $('#engine').hidden = local;
-    $('#engine').title = provider.name + ' · ' + t('homeEngine');
-    $('#engine').setAttribute('aria-label',$('#engine').title);
-    $('#engine').innerHTML = engineIcon(engine) + icon('chevron-down',14);
     $('#local').hidden = !local;
     query.placeholder = t({web:options.localMatches ? 'homeQuery' : 'homeWebQuery',bookmarks:'quickInputPlaceholder',images:'homeImageQuery',videos:'homeVideoQuery'}[mode],{name:provider.name});
     query.setAttribute('aria-label',query.placeholder);
-    engines.innerHTML = Object.entries(providers).map(([key,entry]) =>
-      `<button data-provider="${key}" aria-pressed="${key === engine}">${engineIcon(key)}${entry.name}${key === engine ? icon('check',17) : ''}</button>`).join('');
     $('#clear').hidden = !query.value;
     if (interactive) {
       query.focus();
@@ -147,7 +164,8 @@
 
   async function syncSuggestions() {
     const {engine} = options;
-    toggle.checked = Store.native && localStorage.getItem('suggest:' + engine) === 'on' &&
+    toggle.disabled = !Store.native || !suggestUrls[engine];
+    toggle.checked = !toggle.disabled && localStorage.getItem('suggest:' + engine) === 'on' &&
       await chrome.permissions.contains(suggestPermission(engine));
   }
 
@@ -176,7 +194,7 @@
     if (!text || event?.isComposing) return;
     fitSearchMenu();
     if (local || (mode === 'web' && options.localMatches)) results = Core.search(items,{query:text,filters:[],sort:'quick'}).slice(0,8);
-    if (!local && Store.native) {
+    if (!local && Store.native && suggestUrls[engine]) {
       const state = localStorage.getItem('suggest:' + engine);
       if (!state) consent.hidden = suggestions.hidden = false;
       if (state === 'on') {
@@ -219,7 +237,7 @@
     if (!results.length && !local) return;
     matches.innerHTML = results.map((item,index) => typeof item === 'string' ? `
       <button type="button" class="suggestion" id="result-${index}" role="option" tabindex="-1" aria-selected="false">
-        ${icon('search',17)}<strong>${highlight(item,text)}</strong><small>${providers[options.engine].name}</small>
+        ${icon('search',17)}<strong>${highlight(item,text)}</strong><small>${esc(provider.name)}</small>
       </button>` : `
       <button type="button" id="result-${index}" role="option" tabindex="-1" aria-selected="false" title="${esc(item.url)}">
         ${siteIcon(item)}<span><strong>${highlight(item.title || item.host,text)}</strong>
@@ -234,7 +252,7 @@
   function openResult(item,forceNew) {
     if (typeof item !== 'string') return openBookmark(item,forceNew || options.bookmarkNewTab);
     closeMenus();
-    const url = providers[options.engine][options.mode] + encodeURIComponent(item);
+    const url = provider[options.mode].replace(/%s|\{query\}/g,encodeURIComponent(item));
     if (forceNew || options.searchNewTab) window.open(url,'_blank','noopener,noreferrer');
     else location.assign(url);
   }
@@ -314,10 +332,14 @@
     if (open) fitSearchMenu();
     engines.hidden = !open;
     $('#engine').setAttribute('aria-expanded',open);
-    if (open && $('#engine').matches(':focus-visible')) engines.querySelector('[aria-pressed=true]').focus();
+    if (open) {
+      const selected = engines.querySelector('[aria-pressed=true]');
+      selected.scrollIntoView({block:'nearest',container:'nearest'});
+      if ($('#engine').matches(':focus-visible')) selected.focus();
+    }
   };
   engines.onclick = event => {
-    const choice = event.target.closest('button');
+    const choice = event.target.closest('[data-provider]');
     if (!choice) return;
     options.engine = choice.dataset.provider;
     saveOptions();
@@ -335,6 +357,11 @@
   });
   document.addEventListener('keydown',event => {
     if (document.querySelector('dialog[open]')) return;
+    if (event.key === 'Escape' && gesture) {
+      event.preventDefault();
+      return finishGesture();
+    }
+    if (event.key === 'Escape' && $(':popover-open')) return;
     if (event.key === 'Escape' || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k')) {
       event.preventDefault();
       focusHome();
@@ -344,38 +371,95 @@
   const links = $('#links');
   const sites = $('#sites');
   const pages = $('#pages');
-  let ranked = [], maxColumns = 9;
+  const siteMenu = $('#site-menu');
+  const siteToast = $('#site-toast');
+  const hiddenSites = new Map();
+  const renderedLists = new Map();
+  let ranked = [], byId = new Map(), pinnedSites = [], orderedSites = [], maxColumns = 9;
+  let editingSite, settingsSite, toastTimer, undoIds = [];
 
-  new ResizeObserver(([entry]) => {
+  function siteLayout() {
+    return options.layout === 'custom' ? [options.rows,options.columns] : options.layout.split('x').map(Number);
+  }
+
+  const siteSize = new ResizeObserver(([entry]) => {
     const columns = Math.max(3,Math.floor(entry.contentRect.width / 72));
     if (!entry.contentRect.width || columns === maxColumns) return;
+    const [,requested] = siteLayout();
+    const changed = Math.min(requested,columns) !== Math.min(requested,maxColumns);
     maxColumns = columns;
-    renderLinks();
-  }).observe(links);
+    if (changed) renderLinks();
+  });
 
-  function renderLinks() {
-    const [rows,requested] = options.layout === 'custom' ? [options.rows,options.columns] : options.layout.split('x').map(Number);
+  function syncSites(reveal) {
+    hiddenSites.clear();
+    for (const id of options.hiddenSites) {
+      const item = byId.get(id);
+      if (item && !hiddenSites.has(item.url)) hiddenSites.set(item.url,item);
+    }
+    pinnedSites = options.pinnedSites.map(id => byId.get(id)).filter(item => item && !hiddenSites.has(item.url));
+    orderedSites = options.siteOrder.map(id => byId.get(id)).filter(Boolean);
+    $('#reset-site-order').hidden = !orderedSites.length;
+    if (undoIds.length && siteToast.matches(':popover-open')) {
+      undoIds = undoIds.filter(id => options.hiddenSites.includes(id));
+      if (!undoIds.length) siteToast.hidePopover();
+    }
+    renderSiteLists();
+    renderLinks(reveal);
+  }
+
+  function renderLinks(reveal) {
+    finishGesture();
+    const focused = document.activeElement.closest('.site');
+    const previousIndex = reveal ? shortcuts.indexOf(reveal) : focused?.dataset.index;
+    const target = reveal || shortcuts[previousIndex];
+    if (!topList.hidden && topList.dataset.kind === 'sites') closeMenus();
+    const [rows,requested] = siteLayout();
     const columns = Math.min(requested,maxColumns);
     const perPage = rows * columns - Number(options.showAdd);
     sites.style.setProperty('--columns',columns);
-    shortcuts = (options.stars ? ranked.filter(item => item.star) : ranked).slice(0,3 * perPage);
+    const seen = new Set(hiddenSites.keys());
+    shortcuts = [];
+    for (const item of pinnedSites.concat(orderedSites,ranked)) {
+      if ((options.stars && !item.star) || seen.has(item.url)) continue;
+      seen.add(item.url);
+      shortcuts.push(item);
+      if (shortcuts.length === 3 * perPage) break;
+    }
     const count = Math.max(1,Math.ceil(shortcuts.length / perPage));
     const add = options.showAdd ? `<button class="site add-site" aria-label="${esc(t('homeAdd'))}" title="${esc(t('homeAdd'))}"><span class="disc">${icon('plus',28)}</span><span class="label">${esc(t('homeAdd'))}</span></button>` : '';
     sites.innerHTML = Array.from({length:count},(_,i) => {
       const start = i * perPage;
       const entries = shortcuts.slice(start,start + perPage).map((item,index) => `
         <a class="site" href="${esc(item.url)}" title="${esc(item.title || item.host)}" aria-label="${esc(item.title || item.host)}" data-index="${start + index}">
-          <span class="disc">${siteIcon(item)}</span><span class="label">${esc(item.title || item.host)}</span>
+          <span class="disc">${siteIcon(item)}${pinnedSites.includes(item) ? `<span class="site-pin" title="${t('homePinnedSite')}">${icon('pin',12)}</span>` : ''}</span>
+          <span class="label">${esc(item.title || item.host)}</span>
         </a>`).join('');
       return `<div class="site-page">${entries}${add}</div>`;
     }).join('');
     $('#pager').hidden = count < 2;
     pages.innerHTML = count < 2 ? '' : Array.from({length:count},(_,i) =>
       `<button data-page="${i}" aria-label="${esc(t('homePage',{page:i+1}))}"></button>`).join('');
-    showPage(page);
+    const index = siteIndex(target);
+    showPage(index >= 0 ? Math.floor(index / perPage) : page);
+    if (preferences.open && reveal) settingsSite = reveal;
+    if ((target || focused) && !preferences.open && !addSite.open) {
+      focusSite(index >= 0 ? index : Math.min(previousIndex ?? -1,shortcuts.length - 1));
+    }
+  }
+
+  function siteIndex(target) {
+    return target ? shortcuts.findIndex(item => item.id === target.id || item.url === target.url) : -1;
+  }
+
+  function focusSite(index) {
+    const current = sites.children[page];
+    const tile = current.querySelector(index >= 0 ? `[data-index="${index}"]` : '.add-site') || current.querySelector('.site');
+    (options.links && tile || $('#customize')).focus();
   }
 
   function showPage(next) {
+    siteMenu.hidePopover();
     page = Math.max(0,Math.min(next,sites.childElementCount - 1));
     sites.style.setProperty('--offset',-100 * page + '%');
     $('#previous').disabled = page === 0;
@@ -391,6 +475,7 @@
   const wheelThreshold = 36;
   let wheelDistance = 0, lastWheel = 0;
   links.addEventListener('wheel',event => {
+    if (gesture?.preview) return event.preventDefault();
     if (!pages.childElementCount || event.ctrlKey || event.metaKey) return;
     const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY);
     if (!horizontal && !event.shiftKey && document.documentElement.scrollHeight > innerHeight) return;
@@ -403,46 +488,171 @@
     if (Math.abs(wheelDistance) >= wheelThreshold) showPage(page + Math.sign(wheelDistance));
   },{passive:false});
 
-  let dragStart;
+  function moveSite(from,to) {
+    const item = shortcuts[from];
+    const target = shortcuts[to];
+    const pins = options.pinnedSites.filter(id => id !== item.id);
+    if (pinnedSites.includes(target)) {
+      pins.splice(pins.indexOf(target.id) + Number(from < to),0,item.id);
+    } else {
+      // 只固定拖动涉及的前缀，后续网站仍按星标和使用情况排序。
+      const order = new Set(options.siteOrder);
+      for (const entry of shortcuts.slice(0,Math.max(from,to) + 1)) {
+        if (!pinnedSites.includes(entry)) order.add(entry.id);
+      }
+      order.delete(item.id);
+      const ids = [...order];
+      ids.splice(ids.indexOf(target.id) + Number(from < to),0,item.id);
+      options.siteOrder = ids;
+    }
+    options.pinnedSites = pins;
+    HomeSettings.saveSites();
+    syncSites(item);
+  }
+
+  let gesture, suppressSiteClick;
   sites.onpointerdown = event => {
-    if (!pages.childElementCount || event.button !== 0 || !event.isPrimary) return;
-    dragStart = event.clientX;
+    if (event.button !== 0 || !event.isPrimary) return;
+    suppressSiteClick = false;
+    const tile = event.target.closest('a.site');
+    if (!tile && !pages.childElementCount) return;
+    gesture = {id:event.pointerId,x:event.clientX,y:event.clientY,tile};
     event.target.setPointerCapture(event.pointerId);
+    if (tile && shortcuts.length > 1) gesture.hold = setTimeout(beginSiteMove,350);
   };
   sites.onpointermove = event => {
-    if (dragStart === undefined || !event.isPrimary) return;
-    const dx = event.clientX - dragStart;
-    if (!sites.classList.contains('dragging')) {
-      if (Math.abs(dx) < 6) return;
-      // 拖动后由容器接收松手事件，避免触发图标的点击。
+    if (gesture?.id !== event.pointerId) return;
+    if (gesture.preview) return updateSiteMove(event.clientX,event.clientY);
+    const dx = event.clientX - gesture.x;
+    if (!gesture.swiping) {
+      if (Math.hypot(dx,event.clientY - gesture.y) < 6) return;
+      clearTimeout(gesture.hold);
+      gesture.swiping = true;
       sites.setPointerCapture(event.pointerId);
       sites.classList.add('dragging');
     }
+    if (!pages.childElementCount) return;
     const edge = dx > 0 ? page === 0 : page === sites.childElementCount - 1;
     sites.style.setProperty('--drag',(edge ? dx * .15 : dx) + 'px');
   };
   sites.onpointerup = sites.onpointercancel = event => {
-    if (dragStart === undefined || !event.isPrimary) return;
-    const dx = event.clientX - dragStart;
-    dragStart = undefined;
-    sites.classList.remove('dragging');
-    sites.style.removeProperty('--drag');
-    if (event.type === 'pointerup' && Math.abs(dx) >= 40) showPage(page - Math.sign(dx));
+    if (gesture?.id === event.pointerId) finishGesture(event);
   };
+  // 仅在长按生效后接管纵向拖动，平时仍允许触屏滚动页面。
+  sites.addEventListener('touchmove',event => {
+    if (gesture?.preview && event.cancelable) event.preventDefault();
+  },{passive:false});
+  window.addEventListener('blur',finishGesture);
+  window.addEventListener('resize',finishGesture);
 
-  async function refresh() {
+  function beginSiteMove() {
+    const {tile,id} = gesture;
+    const box = tile.getBoundingClientRect();
+    const scale = options.scale / 100;
+    const preview = tile.cloneNode(true);
+    preview.removeAttribute('href');
+    preview.inert = true;
+    preview.classList.add('site-preview');
+    preview.style.width = box.width / scale + 'px';
+    preview.style.left = box.left / scale + 'px';
+    preview.style.top = box.top / scale + 'px';
+    const slots = [...sites.querySelectorAll('a.site')].map(node => ({node,x:node.offsetLeft,y:node.offsetTop}));
+    const from = Number(tile.dataset.index);
+    Object.assign(gesture,{preview,slots,from,to:from,page,scale});
+    suppressSiteClick = true;
+    sites.setPointerCapture(id);
+    sites.classList.add('reordering');
+    tile.classList.add('site-slot');
+    document.body.append(preview);
+  }
+
+  function updateSiteMove(x,y) {
+    const {preview,scale,from,slots} = gesture;
+    preview.style.transform = `translate3d(${(x - gesture.x) / scale}px,${(y - gesture.y) / scale}px,0)`;
+    const area = links.getBoundingClientRect();
+    const scroll = y < 32 && area.top < -1 ? -10 : y > innerHeight - 32 && area.bottom > innerHeight + 1 ? 10 : 0;
+    cancelAnimationFrame(gesture.scroll);
+    if (scroll) gesture.scroll = requestAnimationFrame(() => {
+      window.scrollBy(0,scroll);
+      updateSiteMove(x,y);
+    });
+    const hit = document.elementFromPoint(x,y);
+    if (pages.childElementCount) trackDropPage(hit,x,y,area);
+    const tile = hit?.closest('#sites a.site');
+    const to = tile ? Number(tile.dataset.index) : -1;
+    if (to === gesture.to) return;
+    gesture.to = to;
+    preview.classList.toggle('outside',to === -1);
+    const pin = pinnedSites.includes(shortcuts[to]);
+    if (to >= 0 && pin !== pinnedSites.includes(shortcuts[from])) preview.dataset.hint = t(pin ? 'homePinSite' : 'homeUnpinSite');
+    else delete preview.dataset.hint;
+    const order = slots.slice();
+    order.splice(to < 0 ? from : to,0,...order.splice(from,1));
+    order.forEach((slot,i) => {
+      const dest = slots[i];
+      slot.node.style.setProperty('--shift',`${dest.x - slot.x}px ${dest.y - slot.y}px`);
+    });
+  }
+
+  function trackDropPage(hit,x,y,area) {
+    const button = hit?.closest('#pager button:enabled');
+    let next;
+    if (button) next = button.dataset.page !== undefined ? Number(button.dataset.page) : page + (button.id === 'previous' ? -1 : 1);
+    else if (y >= area.top && y <= area.bottom) {
+      if (Math.abs(x - area.left) <= 18) next = page - 1;
+      if (Math.abs(x - area.right) <= 18) next = page + 1;
+    }
+    if (next === gesture.next) return;
+    clearTimeout(gesture.turn);
+    gesture.next = next;
+    if (next >= 0 && next < sites.childElementCount && next !== page) {
+      gesture.turn = setTimeout(() => showPage(next),450);
+    }
+  }
+
+  function finishGesture(event) {
+    if (!gesture) return;
+    const drop = event?.type === 'pointerup';
+    if (drop && gesture.preview) updateSiteMove(event.clientX,event.clientY);
+    const {hold,turn,preview,slots,tile,from,to,swiping,x,page:startPage} = gesture;
+    cancelAnimationFrame(gesture.scroll);
+    gesture = null;
+    clearTimeout(hold);
+    clearTimeout(turn);
+    sites.classList.remove('dragging','reordering');
+    sites.style.removeProperty('--drag');
+    if (preview) {
+      preview.remove();
+      tile.classList.remove('site-slot');
+      for (const slot of slots) slot.node.style.removeProperty('--shift');
+      if (drop && to >= 0 && to !== from) moveSite(from,to);
+      else if (page !== startPage) showPage(startPage);
+    } else if (swiping && drop && Math.abs(event.clientX - x) >= 40) {
+      showPage(page - Math.sign(event.clientX - x));
+    }
+  }
+
+  async function refresh(reveal) {
     library = await Store.load();
     if (!topList.hidden) closeMenus();
     items = library.items.filter(item => Core.safeUrl(item.url));
-    const stars = items.filter(item => item.star).sort((a,b) => b.dateAdded - a.dateAdded);
-    const seen = new Set();
-    ranked = [];
-    for (const item of stars.concat(Core.search(items,{query:'',filters:[],sort:'quick'}))) {
-      if (seen.has(item.url)) continue;
-      seen.add(item.url);
-      ranked.push(item);
+    byId = new Map(items.map(item => [item.id,item]));
+    const pins = options.pinnedSites.filter(id => byId.has(id));
+    const hidden = options.hiddenSites.filter(id => byId.has(id));
+    const order = options.siteOrder.filter(id => byId.has(id));
+    if (reveal?.added && order.length) {
+      const added = items.find(item => item.url === reveal.url);
+      if (added && !order.includes(added.id)) order.unshift(added.id);
     }
-    renderLinks();
+    if (pins.length !== options.pinnedSites.length || hidden.length !== options.hiddenSites.length || order.length !== options.siteOrder.length) {
+      options.pinnedSites = pins;
+      options.hiddenSites = hidden;
+      options.siteOrder = order;
+      HomeSettings.saveSites();
+    }
+    const stars = items.filter(item => item.star).sort((a,b) => b.dateAdded - a.dateAdded);
+    ranked = stars.concat(Core.search(items,{query:'',filters:[],sort:'quick'}));
+    syncSites(reveal);
     if (document.activeElement === query && !suggestions.hidden) suggest();
   }
 
@@ -472,17 +682,230 @@
     openBookmark(items.find(item => item.id === link.dataset.id),event.shiftKey || options[key]);
   };
 
+  function siteInfo(item) {
+    return `${siteIcon(item)}<span>${esc(item.title || item.host)}<small>${esc(item.host)}</small></span>`;
+  }
+
+  function renderSiteLists() {
+    if (!preferences.open || $('#layout').hidden) return;
+    renderSiteList('#pinned-sites',pinnedSites,(item,index) => {
+      const action = (key,label,symbol,disabled = false) =>
+        `<button data-action="${key}" title="${t(label)}" aria-label="${esc(t(label) + ' ' + (item.title || item.host))}" ${disabled ? 'disabled' : ''}>${icon(symbol,16)}</button>`;
+      return `<div class="site-info" title="${esc(item.url)}">
+        ${siteInfo(item)}
+        ${action('up','engineUp','chevron-down',index === 0)}
+        ${action('down','engineDown','chevron-down',index === pinnedSites.length - 1)}
+        ${action('unpin','homeUnpinSite','pin')}
+      </div>`;
+    });
+    renderSiteList('#hidden-sites',[...hiddenSites.values()],item => `
+      <div class="site-info" title="${esc(item.url)}">
+        ${siteInfo(item)}
+        <button data-restore="${esc(item.id)}" aria-label="${esc(t('homeRestoreSite') + ' ' + (item.title || item.host))}">${t('homeRestoreSite')}</button>
+      </div>`);
+  }
+
+  function renderSiteList(selector,entries,row) {
+    const previous = renderedLists.get(selector) || [];
+    if (previous.length === entries.length && entries.every((item,i) => item === previous[i])) return;
+    $(selector).innerHTML = entries.map(row).join('');
+    renderedLists.set(selector,entries);
+  }
+
+  function managePinnedSite(event) {
+    const button = event.target.closest('button');
+    if (!button) return;
+    const pins = event.currentTarget;
+    const index = [...pins.children].indexOf(button.parentElement);
+    const {action} = button.dataset;
+    const order = [...options.pinnedSites];
+    const from = order.indexOf(pinnedSites[index].id);
+    let next = index;
+    if (action === 'unpin') order.splice(from,1);
+    else {
+      next += action === 'up' ? -1 : 1;
+      const to = order.indexOf(pinnedSites[next].id);
+      [order[from],order[to]] = [order[to],order[from]];
+    }
+    options.pinnedSites = order;
+    HomeSettings.saveSites();
+    syncSites(pinnedSites[index]);
+    const row = pins.children[next] || pins.lastElementChild;
+    (row?.querySelector(`[data-action="${action}"]:enabled`) || row?.querySelector('button:enabled') || $('#layout-tab')).focus();
+  }
+
+  function siteNotice(message,restoreIds = []) {
+    clearTimeout(toastTimer);
+    undoIds = restoreIds;
+    siteToast.textContent = t(message);
+    if (undoIds.length) siteToast.insertAdjacentHTML('beforeend',`<button data-restore>${t('homeUndo')}</button>`);
+    siteToast.showPopover();
+    toastTimer = setTimeout(() => siteToast.hidePopover(),4000);
+  }
+
+  function restoreSite(event) {
+    const button = event.target.closest('[data-restore]');
+    if (!button) return;
+    const list = $('#hidden-sites');
+    const index = [...list.children].indexOf(button.parentElement);
+    const item = byId.get(button.dataset.restore || undoIds[0]);
+    siteToast.hidePopover();
+    if (button.dataset.restore) restoreUrl(item.url);
+    else {
+      options.hiddenSites = options.hiddenSites.filter(id => !undoIds.includes(id));
+      HomeSettings.saveSites();
+    }
+    syncSites(item);
+    if (preferences.open) ((list.children[index] || list.lastElementChild)?.querySelector('button') || $('#layout-tab')).focus();
+  }
+
+  function restoreUrl(url) {
+    options.hiddenSites = options.hiddenSites.filter(id => byId.get(id)?.url !== url);
+    HomeSettings.saveSites();
+  }
+
+  function positionSiteMenu(tile) {
+    const box = tile.getBoundingClientRect();
+    const edge = 8;
+    const width = document.documentElement.clientWidth;
+    const height = document.documentElement.clientHeight;
+    const menuWidth = siteMenu.offsetWidth;
+    const right = box.right + menuWidth + edge * 2 <= width;
+    const left = box.left >= menuWidth + edge * 2 && (!right || box.left < width - box.right);
+    const above = box.top > height - box.bottom;
+    const room = above ? box.top : height - box.bottom;
+    // 窄屏两侧都放不下时，优先保留原格子，菜单内部可滚动。
+    siteMenu.style.maxHeight = right || left ? '' : Math.min(height - edge * 2,Math.max(140,room - edge * 2)) + 'px';
+    siteMenu.classList.remove('compact');
+    if (siteMenu.scrollHeight > siteMenu.clientHeight) siteMenu.classList.add('compact');
+    const menuHeight = siteMenu.offsetHeight;
+    const x = left ? box.left - menuWidth - edge : right ? box.right + edge : (box.left + box.right - menuWidth) / 2;
+    const y = right || left ? box.top : above ? box.top - menuHeight - edge : box.bottom + edge;
+    siteMenu.style.left = Math.max(edge,Math.min(x,width - menuWidth - edge)) + 'px';
+    siteMenu.style.top = Math.max(edge,Math.min(y,height - menuHeight - edge)) + 'px';
+    siteMenu.scrollTop = 0;
+  }
+
+  sites.oncontextmenu = event => {
+    const tile = event.target.closest('.site');
+    if (!tile) return;
+    event.preventDefault();
+    if (gesture?.preview) return;
+    closeMenus();
+    siteMenu.hidePopover();
+    siteToast.hidePopover();
+    tile.focus({preventScroll:true});
+    const item = shortcuts[tile.dataset.index];
+    const pinned = pinnedSites.includes(item);
+    const action = (key,label,symbol,disabled = false) =>
+      `<button role="menuitem" tabindex="-1" data-action="${key}" ${disabled ? 'disabled' : ''}>${icon(symbol,17)}${t(label)}</button>`;
+    siteMenu.innerHTML = item ? `
+      <div class="site-info" title="${esc(item.title || item.host)}" aria-hidden="true">${siteInfo(item)}</div>
+      ${action('open','omniboxNew','external-link')}
+      ${action('copy','copyUrl','copy')}
+      <hr>
+      ${action('pin',pinned ? 'homeUnpinSite' : 'homePinSite','pin')}
+      ${pinned && pinnedSites.length > 1 ? action('reorder','homeReorderSites','arrow-down-wide-narrow') : ''}
+      ${action('star',item.star ? 'unstar' : 'addStar','star')}
+      ${action('edit','editBookmark','pencil',item.readOnly)}
+      <hr>
+      ${action('hide','homeHideSite','x')}` :
+      action('add','homeAdd','plus') + (hiddenSites.size ? action('removed','homeHiddenSites','rotate-ccw') : '') +
+      action('layout','homeSiteLayout','layout-grid');
+    siteMenu.onclick = click => {
+      const button = click.target.closest('button');
+      if (!button) return;
+      siteMenu.hidePopover();
+      siteAction(button.dataset.action,item);
+    };
+    siteMenu.setAttribute('aria-label',tile.getAttribute('aria-label'));
+    siteMenu.onbeforetoggle = event => tile.classList.toggle('menu-open',event.newState === 'open');
+    siteMenu.showPopover();
+    positionSiteMenu(tile);
+    siteMenu.querySelector('button').focus({preventScroll:true});
+  };
+  siteMenu.onkeydown = event => {
+    if (event.key === 'Tab') return siteMenu.hidePopover();
+    if (!['ArrowUp','ArrowDown','Home','End'].includes(event.key)) return;
+    event.preventDefault();
+    const buttons = [...siteMenu.querySelectorAll('button:enabled')];
+    const current = buttons.indexOf(event.target);
+    const next = {ArrowUp:current - 1,ArrowDown:current + 1,Home:0,End:-1}[event.key];
+    buttons.at(next % buttons.length).focus();
+  };
+  window.addEventListener('scroll',() => siteMenu.hidePopover());
+  window.addEventListener('resize',() => siteMenu.hidePopover());
+
+  async function siteAction(action,item) {
+    if (action === 'open') return openBookmark(item,true);
+    if (action === 'edit' || action === 'add') return editSite(item);
+    if (['layout','reorder','removed'].includes(action)) {
+      settingsSite = item;
+      preferences.addEventListener('close',() => {
+        if (document.activeElement === document.body || preferences.contains(document.activeElement)) focusSite(siteIndex(settingsSite));
+      },{once:true});
+      $('#customize').click();
+      $('#layout-tab').click();
+      if (action === 'layout') return;
+      const row = action === 'reorder' ? $('#pinned-sites').children[pinnedSites.indexOf(item)] : $('#hidden-sites').firstElementChild;
+      row.closest('details').open = true;
+      row.scrollIntoView({block:'center'});
+      row.querySelector('button:enabled').focus({preventScroll:true});
+      return;
+    }
+    if (action === 'copy') {
+      try {
+        await navigator.clipboard.writeText(item.url);
+        siteNotice('urlCopied');
+      } catch { siteNotice('quickCopyFailed'); }
+      return;
+    }
+    if (action === 'star') {
+      await Store.change(data => Store.patch(data,item.id,{star:!item.star}));
+      siteNotice(item.star ? 'homeUnstarred' : 'homeStarred');
+      if (!Store.native) await refresh();
+      return;
+    }
+    if (action === 'pin') {
+      const pinned = options.pinnedSites;
+      if (pinned.includes(item.id)) options.pinnedSites = pinned.filter(id => id !== item.id);
+      else {
+        options.pinnedSites = [item.id,...pinned];
+        page = 0;
+      }
+    } else if (action === 'hide') {
+      // 同一网址可能存于多个文件夹，删掉其中一份后仍要保持隐藏。
+      const copies = items.filter(other => other.url === item.url && other.id !== item.id);
+      const ids = [item.id,...copies.map(other => other.id)];
+      options.hiddenSites = [...ids,...options.hiddenSites];
+      siteNotice('homeSiteHidden',ids);
+    }
+    HomeSettings.saveSites();
+    syncSites(item);
+  }
+
+  function editSite(item) {
+    editingSite = item;
+    const form = addSite.querySelector('form');
+    form.reset();
+    $('#add-title').textContent = t(item ? 'editBookmark' : 'homeAdd');
+    form.querySelector('.hint').textContent = item ? t('homeEditHint',{folder:item.folder}) : t('homeAddHint');
+    form.querySelector('[role=alert]').textContent = '';
+    if (item) {
+      form.elements.url.value = item.url;
+      form.elements.title.value = item.title;
+    }
+    addSite.showModal();
+  }
+
   sites.onclick = event => {
+    if (suppressSiteClick && event.detail) return event.preventDefault();
     const link = event.target.closest('a');
     if (link) {
       if (event.metaKey || event.ctrlKey) return;
       event.preventDefault();
       openBookmark(shortcuts[link.dataset.index],event.shiftKey || options.siteNewTab);
-    } else if (event.target.closest('.add-site')) {
-      addSite.querySelector('form').reset();
-      addSite.querySelector('[role=alert]').textContent = '';
-      addSite.showModal();
-    }
+    } else if (event.target.closest('.add-site')) editSite();
   };
   pages.onclick = event => {
     const dot = event.target.closest('button');
@@ -498,29 +921,51 @@
       error.textContent = t('invalidUrl');
       return;
     }
+    const address = new URL(url).href;
+    const saved = items.find(item => item.url === address);
+    if (editingSite && editingSite.url !== address && saved) {
+      error.textContent = t('homeDuplicateSite');
+      return;
+    }
     setBusy(event.submitter,true);
     try {
-      const address = new URL(url).href;
-      const saved = items.find(item => item.url === address);
-      if (saved) await Store.change(data => Store.patch(data,saved.id,{star:true}));
-      else await Store.edit(null,{title:fields.title.value.trim() || Core.host(address), url:address, parentId:library.folders[0].id},{star:true});
-      page = 0;
-      await refresh();
+      if (saved && !editingSite) {
+        await Store.change(data => Store.patch(data,saved.id,{star:true}));
+        restoreUrl(address);
+      } else {
+        const title = fields.title.value.trim() || Core.host(address);
+        await Store.edit(editingSite,{title,url:address,parentId:editingSite?.parentId || library.folders[0].id},editingSite ? {} : {star:true});
+      }
+      if (!editingSite) page = 0;
       addSite.close();
+      await refresh({url:address,added:!editingSite});
     } catch (err) {
       error.textContent = err.message;
     } finally {
       setBusy(event.submitter,false);
     }
   };
+  function bindPreferenceControls() {
+    $('#pinned-sites').onclick = managePinnedSite;
+    $('#hidden-sites').onclick = siteToast.onclick = restoreSite;
+    toggle = $('#suggest-toggle');
+    toggle.onchange = () => setSuggestions(toggle.checked);
+    $('#manage-engines').onclick = $('#manage-engines-pref').onclick = () => {
+      closeMenus();
+      HomeEngines.open();
+    };
+  }
+
   $('#customize').onclick = () => {
     closeMenus();
     HomeSettings.sync();
     syncSuggestions();
     preferences.showModal();
+    renderSiteLists();
   };
 
   function focusHome() {
+    siteMenu.hidePopover();
     for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
     closeMenus();
     if (!options.search) return $('#customize').focus();
@@ -530,7 +975,7 @@
   if (Store.native) chrome.tabs.getCurrent().then(tab => {
     chrome.runtime.onMessage.addListener((message,sender,respond) => {
       if (message.type !== 'focus-home' || message.tabId !== tab.id) return;
-      focusHome();
+      if (!message.shortcut || !ShortcutSettings.testPassed()) focusHome();
       respond(true);
     });
   });
@@ -539,14 +984,26 @@
   Store.theme();
   Store.language().then(() => {
     I18n.apply();
-    HomeSettings.init(providers,settingsChanged);
-    toggle = $('#suggest-toggle');
-    toggle.onchange = () => setSuggestions(toggle.checked);
+    if (Store.native) {
+      // 只查是否保存过打标设置，不读取模型密钥。选择本地规则或仅手动打标也算已配置。
+      chrome.storage.local.getBytesInUse('ai').then(bytes => updateTaggingHint(!bytes));
+      chrome.storage.local.onChanged.addListener(({ai}) => {
+        if (ai) updateTaggingHint(!ai.newValue);
+      });
+    } else Store.settings().then(settings => updateTaggingHint(!settings));
+    HomeSettings.init(settingsChanged,renderSiteLists);
+    siteSize.observe(links);
+    bindPreferenceControls();
+    HomeEngines.init(updateMode);
+    $('#engine-manager').onclose = () => { if (!preferences.open) query.focus(); };
     if (options.remember) query.value = localStorage.getItem('home-query') || '';
     updateClock();
     updateMode();
     if (options.search && options.focus) query.focus();
-    Store.watch(refresh);
+    // 表单保存会同时触发书签和存储通知，提交完成后本页只刷新一次并定位到目标网站。
+    Store.watch(() => {
+      if (!addSite.querySelector('[aria-busy=true]')) refresh();
+    });
     return refresh();
   }).catch(() => { $('#status').textContent = t('quickLoadFailed'); });
 })();

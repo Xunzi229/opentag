@@ -15,7 +15,9 @@
   <script defer src="demo.js"></script>
   <script defer src="store.js"></script>
   <script defer src="ui.js"></script>
+  <script defer src="shortcut.js"></script>
   <script defer src="home-settings.js"></script>
+  <script defer src="home-engines.js"></script>
   <script defer src="home.js"></script>
 </head>
 <body class="home">
@@ -47,7 +49,10 @@
         <button type="button" id="clear" data-icon="x" data-i18n-aria="homeClear" hidden></button>
         <button id="submit" data-icon="search" data-i18n-aria="homeSearch"></button>
       </form>
-      <div class="popup" id="engines" hidden></div>
+      <div class="popup" id="engines" hidden>
+        <div id="engine-choices"></div>
+        <button id="manage-engines" aria-haspopup="dialog"><span data-icon="sliders-horizontal"></span><span data-i18n="manageEngines"></span></button>
+      </div>
       <div class="popup" id="suggestions" hidden>
         <div id="consent" hidden>
           <strong data-i18n="homeSuggest"></strong>
@@ -71,6 +76,48 @@
     <div id="status" role="status"></div>
   </main>
   <button class="glass" id="shuffle" data-icon="shuffle" data-i18n-title="homeShuffle" data-i18n-aria="homeShuffle"></button>
+  <div id="site-menu" class="popup" popover role="menu" data-i18n-aria="homeLinks"></div>
+  <div id="site-toast" popover role="status"></div>
+  <dialog id="engine-manager" aria-labelledby="engines-title">
+    <div class="heading">
+      <strong id="engines-title" data-i18n="manageEngines"></strong>
+      <button id="add-engine" aria-haspopup="dialog"><span data-icon="plus"></span><span data-i18n="addEngine"></span></button>
+    </div>
+    <div id="engine-list"></div>
+    <div class="controls">
+      <span class="auto-save"><span data-icon="check"></span><span data-i18n="homeAutoSave"></span></span>
+      <button id="engines-done" type="submit" data-i18n="homeDone"></button>
+    </div>
+  </dialog>
+  <dialog id="engine-editor" aria-labelledby="edit-engine-title">
+    <form autocomplete="off">
+      <strong id="edit-engine-title"></strong>
+      <label><span data-i18n="engineName"></span><input name="name" placeholder="GitHub" required maxlength="40" autofocus></label>
+      <div>
+        <label for="engine-web" data-i18n="engineWeb"></label>
+        <div class="template-field"><input id="engine-web" name="web" inputmode="url" placeholder="https://github.com/search?q=%s" required aria-describedby="template-hint"><button type="button" data-i18n-title="insertQuery" data-i18n-aria="insertQuery">%s</button></div>
+        <p id="template-hint" data-i18n="engineTemplateHint"></p>
+      </div>
+      <details>
+        <summary><span data-icon="chevron-right"></span><span data-i18n="engineMore"></span></summary>
+        <label for="engine-images" data-i18n="engineImages"></label>
+        <div class="template-field"><input id="engine-images" name="images" inputmode="url" placeholder="https://example.com/images?q=%s"><button type="button" data-i18n-title="insertQuery" data-i18n-aria="insertQuery">%s</button></div>
+        <label for="engine-videos" data-i18n="engineVideos"></label>
+        <div class="template-field"><input id="engine-videos" name="videos" inputmode="url" placeholder="https://example.com/videos?q=%s"><button type="button" data-i18n-title="insertQuery" data-i18n-aria="insertQuery">%s</button></div>
+      </details>
+      <div role="alert"></div>
+      <div class="controls">
+        <button type="button" id="delete-engine" aria-haspopup="dialog"><span data-icon="trash-2"></span><span data-i18n="delete"></span></button>
+        <button type="button" id="cancel-engine" data-i18n="cancel"></button><button type="submit" data-i18n="save"></button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="remove-engine" aria-labelledby="remove-engine-title">
+    <form method="dialog">
+      <strong id="remove-engine-title"></strong>
+      <div class="controls"><button value="cancel" data-i18n="cancel" autofocus></button><button type="submit" value="delete" id="confirm-delete-engine" data-i18n="delete"></button></div>
+    </form>
+  </dialog>
   <dialog id="preferences" aria-labelledby="prefs-title">
     <div class="heading">
       <strong id="prefs-title" data-i18n="homeCustomize"></strong>
@@ -89,6 +136,7 @@
       <button id="done" data-i18n="homeDone"></button>
     </footer>
   </dialog>
+  <dialog id="import-backup" aria-labelledby="import-title"><form></form></dialog>
   <dialog id="reset-home" aria-labelledby="reset-title">
     <form method="dialog">
       <strong id="reset-title" data-i18n="homeResetTitle"></strong>
