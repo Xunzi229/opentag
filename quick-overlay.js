@@ -22,6 +22,12 @@ function mountQuickOverlay(url, token, opacity = 50, theme = 'auto') {
         ${blur ? `backdrop-filter: blur(${blur}px) saturate(160%); -webkit-backdrop-filter: blur(${blur}px) saturate(160%);` : ''}
         box-shadow: 0 18px 70px ${dark ? '#02050eb3' : '#0c173a42'}${pct < 100 ? `, inset 0 0 0 1px ${border}` : ''}; }
       dialog::backdrop { background: ${backdrop}; }
+      @media (prefers-reduced-motion: no-preference) {
+        dialog[open] { transform-origin: 50% 32px; animation: quick-in .22s cubic-bezier(.22,1,.36,1); }
+        dialog[open]::backdrop { animation: fade-in .18s ease-out; }
+      }
+      @keyframes quick-in { from { opacity: 0; scale: .986; } }
+      @keyframes fade-in { from { opacity: 0; } }
       iframe { display: block; width: 100%; height: 100%; border: 0; color-scheme: ${scheme}; background: transparent; }
     `);
     root.adoptedStyleSheets = [sheet];

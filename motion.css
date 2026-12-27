@@ -1,0 +1,76 @@
+:root {
+  --ease-out: cubic-bezier(.2,.75,.25,1);
+  --ease-glide: cubic-bezier(.22,1,.36,1);
+  --ease-press: cubic-bezier(.22,1.24,.36,1);
+  --feedback: 150ms var(--ease-out);
+  --slide: 280ms var(--ease-glide);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :where(button, .quick-item) {
+    position: relative;
+    transition: color var(--feedback), background-color var(--feedback), border-color var(--feedback),
+      box-shadow .2s var(--ease-out), opacity var(--feedback), filter var(--feedback), scale .24s var(--ease-press), translate var(--slide);
+  }
+  :where(button:enabled:not(.site), .quick-item):active {
+    scale: var(--press-scale,.97);
+    transition-duration: 65ms;
+    transition-timing-function: ease-out;
+  }
+  :is(.icon-btn,.chip,.glass,.quick-head button,#submit,#clear,#close-prefs) { --press-scale: .92; }
+  :is(.nav-item,.option,.brand,.grow,.popup button) { --press-scale: .985; }
+  :is(.domain-toggle,.quick-item) { --press-scale: .995; }
+  .press-wave::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: currentColor; animation: press-wave .36s var(--ease-out) both;
+  }
+  :where(.field,.search,select,#add-site input,#engine-editor input) {
+    transition: background-color var(--feedback), border-color var(--feedback), box-shadow .2s var(--ease-out);
+  }
+  dialog[open]:where(:not(#preferences,.quick-panel)) { animation: dialog-in .24s var(--ease-glide); }
+  dialog[open]::backdrop { animation: fade-in .18s ease-out; }
+  .popup:not([hidden]), #popover:not([hidden]), #model-list:not([hidden]) {
+    transform-origin: left top;
+    animation: menu-in .19s var(--ease-glide);
+  }
+  #toast:popover-open, #site-toast:popover-open, #quick-toast.show { animation: notice-in .24s var(--ease-glide); }
+  #site-toast { --notice-y: 8px; }
+  #pref-sections > section, .settings-content > .stack:not(:has(.segments ~ .stack)), :is(#settings-tabs,#quick-settings-tabs) ~ .stack {
+    animation: section-in .22s var(--ease-glide);
+  }
+  @supports (anchor-name: --first) {
+    :is(.modes,.segments,.settings-menu) { isolation: isolate; anchor-scope: all; --choice: --first; }
+    :where(.modes,.segments,.settings-menu) > button:nth-child(1) { anchor-name: --first; }
+    :where(.modes,.segments,.settings-menu) > button:nth-child(2) { anchor-name: --second; }
+    :where(.modes,.segments,.settings-menu) > button:nth-child(3) { anchor-name: --third; }
+    :where(.modes,.segments,.settings-menu) > button:nth-child(4) { anchor-name: --fourth; }
+    :is(.modes,.segments,.settings-menu):has(> :nth-child(2):is(.active,[aria-pressed=true])) { --choice: --second; }
+    :is(.modes,.segments,.settings-menu):has(> :nth-child(3):is(.active,[aria-pressed=true])) { --choice: --third; }
+    :is(.modes,.segments,.settings-menu):has(> :nth-child(4):is(.active,[aria-pressed=true])) { --choice: --fourth; }
+    :is(.modes,.segments,.settings-menu)::after {
+      content: ""; position: absolute; z-index: -1; pointer-events: none;
+      inset: anchor(var(--choice) top) anchor(var(--choice) right) anchor(var(--choice) bottom) anchor(var(--choice) left);
+    }
+    /* 容器缩放时直接跟随按钮，只有主动切换才滑动。 */
+    :is(.modes,.segments,.settings-menu):has(> .press-wave)::after { transition: inset var(--slide); }
+  }
+  @supports (interpolate-size: allow-keywords) {
+    details::details-content {
+      interpolate-size: allow-keywords;
+      height: 0; overflow: clip; overflow-clip-margin: 6px; opacity: 0;
+      transition: height .24s var(--ease-out), opacity var(--feedback), content-visibility .24s allow-discrete;
+    }
+    details[open]::details-content { height: auto; opacity: 1; }
+  }
+}
+
+@keyframes press-wave {
+  from { clip-path: circle(0 at var(--press-x) var(--press-y)); opacity: .16; }
+  to { clip-path: circle(135% at var(--press-x) var(--press-y)); opacity: 0; }
+}
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes dialog-in { from { opacity: 0; translate: 0 10px; scale: .982; } }
+@keyframes menu-in { from { opacity: 0; scale: .97; } }
+@keyframes notice-in { from { opacity: 0; translate: 0 var(--notice-y,-8px); scale: .97; } }
+@keyframes section-in { from { opacity: .35; translate: 0 6px; } }
+@keyframes select-in { from { scale: .64; opacity: 0; } }

@@ -3,7 +3,7 @@ const HomeSettings = (() => {
     wall:'forest', shade:28, blur:0, shuffleOnLoad:false, shuffle:true,
     fontShadow:true, fontSize:14, fontColor:'#ffffff',
     clock:true, date:true, seconds:false, hour12:false, clockSize:100,
-    links:true, stars:false, pinnedSites:[], hiddenSites:[], siteOrder:[], layout:'2x6', rows:3, columns:6, spacing:32, showAdd:true,
+    links:true, stars:false, pinnedSites:[], hiddenSites:[], siteOrder:[], layout:'2x6', rows:3, columns:6, pageLimit:3, spacing:32, showAdd:true,
     showNames:true, hdIcons:true, glassIcons:false, iconShadow:true, animation:false, iconRadius:50, iconOpacity:100, iconSize:60,
     engine:'google', engines:null, mode:'web', search:true, showModes:true, showSubmit:true, remember:false,
     focus:true, localMatches:true, searchSize:86, searchRadius:50, searchOpacity:100,
@@ -42,6 +42,18 @@ const HomeSettings = (() => {
 
   function applyWall() {
     const [name,src] = walls[options.wall];
+    const previous = document.body.dataset.wall;
+    if (previous && previous !== options.wall && !reducedMotion.matches) {
+      // 旧图逐层淡出，连续换图时保留正在显示的混合画面。
+      for (const surface of [document.body, panel.querySelector('.wall-preview')]) {
+        const layer = document.createElement('div');
+        layer.className = 'wall-out';
+        layer.style.setProperty('--wall',document.body.style.getPropertyValue('--wall'));
+        surface.prepend(layer);
+        const fade = layer.animate({opacity:[1,0]}, {duration:420,easing:'ease-in-out',fill:'forwards'});
+        fade.onfinish = fade.oncancel = () => layer.remove();
+      }
+    }
     document.body.style.setProperty('--wall',`url("${src}")`);
     document.body.dataset.wall = options.wall;
     document.querySelector('#wall-name').textContent = t(name);
@@ -103,6 +115,7 @@ const HomeSettings = (() => {
             <button data-layout="custom"><span>${icon('sliders-horizontal',21)}</span><span id="custom-name"></span></button>
           </div>
           <div id="custom-grid">${range('rows','homeRows',1,5,'')}${range('columns','homeColumns',3,9,'')}</div>
+          ${range('pageLimit','homePageLimit',1,10,'')}
           ${range('spacing','homeSpacing',8,64,'px')}
           ${toggle('links','homeShowLinks')}
           ${toggle('stars','homeStars')}
@@ -265,7 +278,7 @@ const HomeSettings = (() => {
       quick.ontoggle = () => {
         quickController?.abort();
         const content = quick.querySelector('#settings-section-quick');
-        if (!quick.open) return content.replaceChildren();
+        if (!quick.open) return;
         quickController = new AbortController();
         content.innerHTML = ShortcutSettings.html();
         const error = document.querySelector('#quick-error');

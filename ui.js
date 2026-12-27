@@ -16,10 +16,15 @@ function highlight(text, query, tag = false) {
 }
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+reducedMotion.addEventListener('change', () => {
+  if (!reducedMotion.matches) return;
+  for (const animation of document.getAnimations()) animation.cancel();
+  for (const button of document.querySelectorAll('.press-wave')) button.classList.remove('press-wave');
+});
 
 function pressWave(event) {
   if (reducedMotion.matches || event.button !== 0) return;
-  const button = event.target.closest('button:enabled, .quick-item');
+  const button = event.target.closest('button:enabled:not(.site), .quick-item');
   if (!button) return;
   button.classList.remove('press-wave');
   const rect = button.getBoundingClientRect();
@@ -28,6 +33,10 @@ function pressWave(event) {
   button.style.setProperty('--press-x', keyboard ? '50%' : `${100 * (event.clientX - rect.left) / rect.width}%`);
   button.style.setProperty('--press-y', keyboard ? '50%' : `${100 * (event.clientY - rect.top) / rect.height}%`);
   button.classList.add('press-wave');
+  // 按下即隐藏的按钮可能还没绘制首帧，不会收到 animationcancel。
+  requestAnimationFrame(() => {
+    if (!button.getClientRects().length) button.classList.remove('press-wave');
+  });
 }
 
 document.addEventListener('pointerdown', pressWave, {passive:true});

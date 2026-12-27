@@ -163,6 +163,17 @@ function updateLayout() {
   }
 }
 
+// 只在主动切换视图时过渡首屏，逐字搜索和后台刷新不重播。
+function revealCards(container = $('#cards')) {
+  if (reducedMotion.matches) return;
+  const easing = getComputedStyle(container).getPropertyValue('--ease-glide');
+  const count = Math.min(container.childElementCount,12);
+  for (let i = 0; i < count; i++) {
+    const card = container.children[i];
+    card.animate([{opacity:.48,translate:'0 7px'},{}], {duration:220,delay:i * 9,easing,fill:'backwards'});
+  }
+}
+
 function renderTools() {
   const count = selected.size;
   $('#all').checked = !!count && count === visible.length;
@@ -240,7 +251,9 @@ function popup(anchor, html) {
   popover.hidden = false;
   const rect = anchor.getBoundingClientRect();
   popover.style.left = Math.max(8, Math.min(innerWidth - popover.offsetWidth - 8, rect.right - popover.offsetWidth)) + 'px';
-  popover.style.top = Math.max(8, rect.bottom + popover.offsetHeight + 12 < innerHeight ? rect.bottom + 5 : rect.top - popover.offsetHeight - 5) + 'px';
+  const below = rect.bottom + popover.offsetHeight + 12 < innerHeight;
+  popover.style.top = Math.max(8, below ? rect.bottom + 5 : rect.top - popover.offsetHeight - 5) + 'px';
+  popover.style.transformOrigin = below ? 'right top' : 'right bottom';
 }
 
 function itemMenu(button, item) {
@@ -265,6 +278,7 @@ const actions = {
     state.page = value;
     document.body.classList.remove('expanded');
     actions.clear();
+    revealCards();
   },
   clear() { resetFilters(); render(); window.scrollTo(0,0); },
   clearLocation(id) {
@@ -278,7 +292,13 @@ const actions = {
     render();
     window.scrollTo(0,0);
   },
-  layout(value) { state.layout = value; localStorage.setItem('layout',value); updateLayout(); },
+  layout(value) {
+    if (value === state.layout) return;
+    state.layout = value;
+    localStorage.setItem('layout',value);
+    updateLayout();
+    revealCards();
+  },
   sort(value, button) {
     const current = domainGroups ? domainSort : state.sort;
     const options = Object.keys(sortKeys).filter(key => !domainGroups || key !== 'site');
@@ -288,8 +308,9 @@ const actions = {
     if (domainGroups) domainSort = value;
     else state.sort = value;
     render();
+    revealCards();
   },
-  domainOrder() { domainsByName = !domainsByName; render(); },
+  domainOrder() { domainsByName = !domainsByName; render(); revealCards(); },
   toggleDomain(host, button) {
     const panel = document.getElementById(button.getAttribute('aria-controls'));
     const limit = panel.hidden ? domainBatch : 0;
@@ -297,6 +318,7 @@ const actions = {
     button.setAttribute('aria-expanded',String(!!limit));
     panel.hidden = !limit;
     panel.innerHTML = limit ? domainCards(host,limit) : '';
+    if (limit) revealCards(panel);
   },
   moreDomain(host, button) {
     const panel = button.parentElement;

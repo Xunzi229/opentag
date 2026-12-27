@@ -27,37 +27,22 @@ button:enabled:active, .quick-item:active { filter: brightness(.95); }
 .btn.primary:active, .btn.destructive:active { filter: brightness(.91); }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root { --spring: cubic-bezier(.2,1.45,.4,1); }
-  button, .quick-item {
-    transform-origin: var(--press-x, 50%) var(--press-y, 50%);
-    transition: background-color .16s, color .16s, box-shadow .18s, border-color .16s, filter .16s, opacity .16s, scale .24s var(--spring);
-  }
-  button:enabled:active, .quick-item:active { scale: .97; transition-duration: 65ms; transition-timing-function: ease-out; }
-  button:is(.icon-btn,.chip):active { scale: .9; }
-  button:is(.nav-item,.option,.brand,.grow):active { scale: .985; }
-  .domain-toggle:active, .quick-item:active { scale: .995; }
-  .press-wave::after {
-    content: ''; position: absolute; inset: 0; pointer-events: none; background: currentColor;
-    border-radius: inherit; animation: press-wave .38s ease-out both;
-  }
   button[aria-busy=true]::before { animation: busy-slide .85s ease-in-out infinite alternate; }
-  .switch::before { transition: transform .25s var(--spring); }
-  .nav-item.active::before { animation: select-in .24s var(--spring); }
-  .domain-toggle .icon:last-child { transition: transform .23s ease, color .18s; }
-  .domain-head, .domain-count, input[type=checkbox] { transition: border-color .16s, background-color .16s, box-shadow .16s; }
-  input[type=checkbox]:checked::after { animation: select-in .2s var(--spring); }
-  .star-changed .icon { animation: star-pop .28s var(--spring); }
-  .star-changed.starred::before { content: ''; position: absolute; inset: 2px; pointer-events: none; border-radius: 50%; border: 2px solid #ffbb36; animation: star-ring .28s ease-out both; }
-  .quick-enter { transition: opacity .12s, translate .16s ease-out; }
-  .quick-item[aria-selected=false] .quick-enter { translate: -5px; }
-  #popover:not([hidden]), #modal[open], #toast:popover-open { animation: panel-in .16s ease-out; }
-  dialog.quick-panel[open], dialog[open]::backdrop { animation: fade-in .16s ease-out; }
+  .switch::before { transition: transform var(--slide); }
+  .nav-item.active::before { animation: select-in .22s var(--ease-press); }
+  .domain-toggle .icon:last-child, .location-toggle .icon, #toggle-models .icon { transition: transform var(--slide), color var(--feedback); }
+  .domain-head, .domain-count, input[type=checkbox] {
+    transition: border-color var(--feedback), background-color var(--feedback), box-shadow var(--feedback), opacity var(--feedback);
+  }
+  input[type=checkbox]:checked::after { animation: select-in .2s var(--ease-press); }
+  .star-changed .icon { animation: star-pop .34s var(--ease-out); }
+  .star-changed.starred::before { content: ''; position: absolute; inset: 3px; pointer-events: none; border-radius: 50%; border: 2px solid #ffbb36; animation: star-ring .36s ease-out both; }
   @media (hover: hover) {
-    button .icon, .brand img { transition: transform .22s var(--spring); }
+    button .icon, .brand img { transition: transform .26s var(--ease-press); }
     [data-action=add]:hover .icon, [data-action=category]:hover .icon { transform: rotate(90deg); }
     [data-action=settings]:hover .icon { transform: rotate(35deg); }
     [data-action=ai]:hover .icon, .star:hover .icon { transform: scale(1.16) rotate(-10deg); }
-    .brand:hover img, .nav-item:hover .icon, .icon-btn:hover .icon { transform: scale(1.1); }
+    .brand:hover img, .nav-item:hover .icon, .icon-btn:hover .icon { transform: scale(1.08); }
   }
 }
 
@@ -70,20 +55,9 @@ button:enabled:active, .quick-item:active { filter: brightness(.95); }
   input[type=checkbox] { width: 19px; height: 19px; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  aside, .card { transition: none; }
-}
-
-@keyframes press-wave {
-  from { clip-path: circle(0 at var(--press-x) var(--press-y)); opacity: .23; }
-  to { clip-path: circle(110% at var(--press-x) var(--press-y)); opacity: 0; }
-}
-@keyframes select-in { from { scale: .5; opacity: 0; } }
 @keyframes busy-slide { from { transform: translateX(-45%); } to { transform: translateX(45%); } }
-@keyframes star-pop { from { transform: scale(.58) rotate(-32deg); } 55% { transform: scale(1.25) rotate(9deg); } }
-@keyframes star-ring { from { scale: .65; opacity: .9; } to { scale: 1.5; opacity: 0; } }
-@keyframes panel-in { from { opacity: 0; transform: translateY(4px) scale(.985); } }
-@keyframes fade-in { from { opacity: 0; } }
+@keyframes star-pop { from { transform: scale(.65) rotate(-24deg); } 48% { transform: scale(1.19) rotate(7deg); } }
+@keyframes star-ring { from { scale: .7; opacity: .78; } to { scale: 1.56; opacity: 0; } }
 
 :root[data-theme="dark"] .tool.accent { background: rgb(123 142 255 / 0.16); }
 :root[data-theme="dark"] .tool.danger { background: rgb(255 107 129 / 0.16); }

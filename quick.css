@@ -9,6 +9,8 @@ html.quick-embedded, html.quick-embedded body, html.quick-embedded .quick-panel 
 }
 dialog.quick-panel {
   width: min(880px, 94vw); max-height: min(550px, 92dvh); border-radius: 19px;
+  /* 结果数量改变时只收放下边缘，输入框保持原位。 */
+  margin-block: max(4dvh, 50dvh - 275px) auto;
   background: rgb(255 255 255 / var(--quick-bg-alpha, 0.5));
   backdrop-filter: blur(var(--quick-bg-blur, 20px)) saturate(160%);
   -webkit-backdrop-filter: blur(var(--quick-bg-blur, 20px)) saturate(160%);
@@ -28,13 +30,18 @@ dialog.quick-panel {
 #quick-list { overflow-y: auto; padding: 0 9px; margin-bottom: 9px; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #dfe4ef transparent; }
 .quick-item { gap: 9px; cursor: pointer; padding: 9px 12px; border-radius: 10px; }
 .quick-item[aria-selected=true] { background: rgb(70 90 244 / 0.11); color: #354dd9; }
+.quick-item::before {
+  content: ""; position: absolute; left: 1px; width: 3px; height: 21px; border-radius: 3px;
+  background: currentColor; opacity: 0;
+}
+.quick-item[aria-selected=true]::before { opacity: .85; }
 .quick-item .site-icon { width: 26px; height: 26px; object-fit: contain; margin-right: 4px; }
 .quick-item .initial { display: grid; place-items: center; background: rgb(70 90 244 / 0.09); border-radius: 7px; color: #465af4; }
 .quick-item .icon { fill: #ffbf37; color: #ffb831; }
 .quick-label { flex: 1; min-width: 0; }
-.quick-label strong, .quick-note, .quick-tag { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quick-label strong, .quick-label span, .quick-tag { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quick-label strong { font-size: 14px; font-weight: 600; }
-.quick-label span { display: block; color: #596b89; margin-top: 2px; font-size: 12px; overflow-wrap: anywhere; }
+.quick-label span { color: #596b89; margin-top: 2px; font-size: 12px; }
 .quick-label .quick-note { color: #394964; font-size: 13px; }
 .quick-opened { flex: none; font-size: 11.5px; font-weight: 500; color: #08765e; background: rgb(12 160 122 / 0.12); padding: 2px 7px; border-radius: 6px; }
 .quick-tag { max-width: min(130px, 16vw); font-size: 11.5px; background: rgb(29 40 65 / 0.06); border-radius: 6px; padding: 2px 7px; color: #687697; }
@@ -57,11 +64,14 @@ dialog.quick-panel {
 #quick-toast .icon { color: #465af4; stroke-width: 2.2; }
 #quick-toast[hidden] { display: none; }
 #quick-toast.error { color: #c43245; background: rgb(255 255 255 / 0.9); border-color: rgb(216 65 83 / 0.28); }
-#quick-toast.show { animation: quick-toast-in .18s ease-out; }
-@keyframes quick-toast-in {
-  from { opacity: 0; transform: translate(-50%, -6px) scale(0.96); }
-  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+@media (prefers-reduced-motion: no-preference) {
+  dialog.quick-panel[open] { transform-origin: 50% 32px; animation: quick-in .22s var(--ease-glide); }
+  .quick-item::before, .quick-enter { transition: opacity .12s, scale .2s var(--ease-out), translate .2s var(--ease-out); }
+  .quick-item[aria-selected=false]::before { scale: 1 .45; }
+  .quick-item[aria-selected=false] .quick-enter { translate: -5px; }
+  .quick-tag, #quick-status-hint { transition: color var(--feedback), background-color var(--feedback); }
 }
+@keyframes quick-in { from { opacity: 0; scale: .986; } }
 @media (max-width: 500px) {
   .quick-tag { display: none; }
   #quick-status { flex-direction: column; align-items: stretch; gap: 2px; }

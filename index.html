@@ -6,6 +6,7 @@
   <meta name="referrer" content="no-referrer">
   <title>OpenTag</title>
   <link rel="icon" href="assets/logo.svg">
+  <link rel="stylesheet" href="motion.css">
   <link rel="stylesheet" href="home.css">
   <link rel="stylesheet" href="home-settings.css">
   <script defer src="assets/icons.js"></script>
@@ -145,11 +146,22 @@
     </form>
   </dialog>
   <dialog id="add-site" aria-labelledby="add-title">
-    <form>
-      <strong id="add-title" data-i18n="homeAdd"></strong>
-      <div class="hint" data-i18n="homeAddHint"></div>
-      <label><span data-i18n="fieldUrl"></span><input name="url" required placeholder="https://example.com" inputmode="url"></label>
-      <label><span data-i18n="fieldTitle"></span><input name="title" data-i18n-placeholder="titlePlaceholder"></label>
+    <strong id="add-title" data-i18n="homeAdd"></strong>
+    <div id="site-source" class="segments" role="group" data-i18n-aria="homeSiteSource">
+      <button data-source="custom" aria-controls="custom-site" aria-pressed="true"><span data-icon="globe"></span><span data-i18n="homeCustom"></span></button>
+      <button data-source="bookmark" aria-controls="bookmark-picker" aria-pressed="false"><span data-icon="bookmark"></span><span data-i18n="homeFromBookmarks"></span></button>
+    </div>
+    <form autocomplete="off">
+      <fieldset id="custom-site">
+        <div class="hint" data-i18n="homeAddHint"></div>
+        <label><span data-i18n="fieldUrl"></span><input name="url" required placeholder="https://example.com" inputmode="url" autofocus></label>
+        <label><span data-i18n="fieldTitle"></span><input name="title" data-i18n-placeholder="titlePlaceholder"></label>
+      </fieldset>
+      <div id="bookmark-picker" hidden>
+        <label><span data-icon="search"></span><input id="bookmark-query" type="search" role="combobox" spellcheck="false" aria-controls="bookmark-results" aria-autocomplete="list" aria-expanded="true" data-i18n-aria="quickInputAria" data-i18n-placeholder="quickInputPlaceholder"></label>
+        <div id="bookmark-results" role="listbox" data-i18n-aria="quickListAria"></div>
+        <div id="bookmark-empty" role="status" hidden></div>
+      </div>
       <div role="alert"></div>
       <div class="controls"><button type="button" data-i18n="cancel"></button><button type="submit" data-i18n="save"></button></div>
     </form>

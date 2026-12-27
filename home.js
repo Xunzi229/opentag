@@ -97,7 +97,7 @@
     const resize = ['layout','rows','columns','stars','showAdd'].includes(name);
     if (reset || resize) page = 0;
     if (reset || name === 'sites') syncSites();
-    else if (resize || name === 'links') renderLinks();
+    else if (resize || name === 'links' || name === 'pageLimit') renderLinks();
   }
 
   function updateMode(interactive = false) {
@@ -184,15 +184,17 @@
   $('#ignore').onclick = () => setSuggestions(false);
 
   function suggest(event) {
-    closeMenus();
     const text = query.value.trim();
+    const show = text && !event?.isComposing;
+    // 先量可用空间，避免两次输入之间强制渲染收起的建议框。
+    if (show) fitSearchMenu();
+    closeMenus();
     $('#clear').hidden = !query.value;
     $('#status').textContent = '';
     const {engine,mode} = options;
     const local = mode === 'bookmarks';
     results = [];
-    if (!text || event?.isComposing) return;
-    fitSearchMenu();
+    if (!show) return;
     if (local || (mode === 'web' && options.localMatches)) results = Core.search(items,{query:text,filters:[],sort:'quick'}).slice(0,8);
     if (!local && Store.native && suggestUrls[engine]) {
       const state = localStorage.getItem('suggest:' + engine);
@@ -293,7 +295,7 @@
     if (options.remember) rememberQuery();
     suggest(event);
   };
-  query.oncompositionend = suggest;
+  query.addEventListener('compositionend',suggest);
   query.onclick = suggest;
   query.onkeydown = event => {
     if (event.isComposing || event.keyCode === 229) return;
@@ -375,7 +377,7 @@
   const siteToast = $('#site-toast');
   const hiddenSites = new Map();
   const renderedLists = new Map();
-  let ranked = [], byId = new Map(), pinnedSites = [], orderedSites = [], maxColumns = 9;
+  let ranked = [], byId = new Map(), pinnedSites = [], orderedSites = [], maxColumns = 9, siteCapacity;
   let editingSite, settingsSite, toastTimer, undoIds = [];
 
   function siteLayout() {
@@ -417,6 +419,7 @@
     const [rows,requested] = siteLayout();
     const columns = Math.min(requested,maxColumns);
     const perPage = rows * columns - Number(options.showAdd);
+    siteCapacity = options.pageLimit * perPage;
     sites.style.setProperty('--columns',columns);
     const seen = new Set(hiddenSites.keys());
     shortcuts = [];
@@ -424,7 +427,7 @@
       if ((options.stars && !item.star) || seen.has(item.url)) continue;
       seen.add(item.url);
       shortcuts.push(item);
-      if (shortcuts.length === 3 * perPage) break;
+      if (shortcuts.length === siteCapacity) break;
     }
     const count = Math.max(1,Math.ceil(shortcuts.length / perPage));
     const add = options.showAdd ? `<button class="site add-site" aria-label="${esc(t('homeAdd'))}" title="${esc(t('homeAdd'))}"><span class="disc">${icon('plus',28)}</span><span class="label">${esc(t('homeAdd'))}</span></button>` : '';
@@ -488,7 +491,7 @@
     if (Math.abs(wheelDistance) >= wheelThreshold) showPage(page + Math.sign(wheelDistance));
   },{passive:false});
 
-  function moveSite(from,to) {
+  function moveSite(from,to,origin) {
     const item = shortcuts[from];
     const target = shortcuts[to];
     const pins = options.pinnedSites.filter(id => id !== item.id);
@@ -508,6 +511,14 @@
     options.pinnedSites = pins;
     HomeSettings.saveSites();
     syncSites(item);
+    if (!origin) return;
+    const disc = sites.querySelector(`[data-index="${siteIndex(item)}"] .disc`);
+    const dest = disc.getBoundingClientRect();
+    const zoom = options.scale / 100;
+    const dx = (origin.left + origin.right - dest.left - dest.right) / (2 * zoom);
+    const dy = (origin.top + origin.bottom - dest.top - dest.bottom) / (2 * zoom);
+    const easing = getComputedStyle(disc).getPropertyValue('--ease-glide');
+    disc.animate([{translate:`${dx}px ${dy}px`,scale:origin.width / dest.width},{}], {duration:220,easing});
   }
 
   let gesture, suppressSiteClick;
@@ -622,10 +633,12 @@
     sites.classList.remove('dragging','reordering');
     sites.style.removeProperty('--drag');
     if (preview) {
+      const moved = drop && to >= 0 && to !== from;
+      const origin = moved && !reducedMotion.matches && preview.querySelector('.disc').getBoundingClientRect();
       preview.remove();
       tile.classList.remove('site-slot');
       for (const slot of slots) slot.node.style.removeProperty('--shift');
-      if (drop && to >= 0 && to !== from) moveSite(from,to);
+      if (moved) moveSite(from,to,origin);
       else if (page !== startPage) showPage(startPage);
     } else if (swiping && drop && Math.abs(event.clientX - x) >= 40) {
       showPage(page - Math.sign(event.clientX - x));
@@ -653,6 +666,7 @@
     const stars = items.filter(item => item.star).sort((a,b) => b.dateAdded - a.dateAdded);
     ranked = stars.concat(Core.search(items,{query:'',filters:[],sort:'quick'}));
     syncSites(reveal);
+    if (addSite.open && !bookmarkPicker.hidden) searchBookmarks(true);
     if (document.activeElement === query && !suggestions.hidden) suggest();
   }
 
@@ -783,6 +797,7 @@
     const y = right || left ? box.top : above ? box.top - menuHeight - edge : box.bottom + edge;
     siteMenu.style.left = Math.max(edge,Math.min(x,width - menuWidth - edge)) + 'px';
     siteMenu.style.top = Math.max(edge,Math.min(y,height - menuHeight - edge)) + 'px';
+    siteMenu.style.transformOrigin = left ? 'right top' : right ? 'left top' : above ? 'center bottom' : 'center top';
     siteMenu.scrollTop = 0;
   }
 
@@ -884,19 +899,127 @@
     syncSites(item);
   }
 
+  const siteSource = $('#site-source');
+  const customSite = $('#custom-site');
+  const bookmarkPicker = $('#bookmark-picker');
+  const bookmarkQuery = $('#bookmark-query');
+  const bookmarkResults = $('#bookmark-results');
+  const saveSite = addSite.querySelector('[type=submit]');
+  const siteError = addSite.querySelector('[role=alert]');
+  let bookmarkMatches = [], bookmarkIndex = -1;
+
   function editSite(item) {
     editingSite = item;
     const form = addSite.querySelector('form');
     form.reset();
     $('#add-title').textContent = t(item ? 'editBookmark' : 'homeAdd');
     form.querySelector('.hint').textContent = item ? t('homeEditHint',{folder:item.folder}) : t('homeAddHint');
-    form.querySelector('[role=alert]').textContent = '';
+    siteSource.hidden = !!item;
+    setSiteSource('custom');
     if (item) {
       form.elements.url.value = item.url;
       form.elements.title.value = item.title;
     }
     addSite.showModal();
   }
+
+  function setSiteSource(source) {
+    for (const button of siteSource.children) button.setAttribute('aria-pressed',button.dataset.source === source);
+    const pick = source === 'bookmark';
+    customSite.hidden = customSite.disabled = pick;
+    bookmarkPicker.hidden = !pick;
+    siteError.textContent = '';
+    saveSite.disabled = false;
+    saveSite.textContent = t('save');
+    if (pick) searchBookmarks(true);
+    if (addSite.open) (pick ? bookmarkQuery : customSite.querySelector('input')).focus();
+  }
+
+  function searchBookmarks(keepSelection = false) {
+    const selectedId = keepSelection && bookmarkMatches[bookmarkIndex]?.id;
+    const scrollTop = selectedId ? bookmarkResults.scrollTop : 0;
+    const text = bookmarkQuery.value.trim();
+    const found = text ? Core.search(items,{query:text,filters:[],sort:'quick'}) : ranked;
+    const seen = new Set();
+    // 先搜索再去重，同一网址存于多个文件夹时可以搜到指定的那一份。
+    bookmarkMatches = found.filter(({url}) => !seen.has(url) && seen.add(url));
+    if (!text) {
+      const onHome = new Set(shortcuts.map(item => item.url));
+      bookmarkMatches.sort((a,b) => onHome.has(a.url) - onHome.has(b.url));
+    }
+    bookmarkResults.replaceChildren();
+    bookmarkQuery.removeAttribute('aria-activedescendant');
+    bookmarkIndex = -1;
+    siteError.textContent = '';
+    const empty = $('#bookmark-empty');
+    empty.hidden = !!bookmarkMatches.length;
+    const index = selectedId ? bookmarkMatches.findIndex(item => item.id === selectedId) : 0;
+    saveSite.disabled = !bookmarkMatches.length || index < 0;
+    if (saveSite.disabled) saveSite.textContent = t('homeAdd');
+    if (!bookmarkMatches.length) {
+      empty.textContent = t(items.length ? 'quickNoMatch' : 'quickNoBookmarks');
+      return;
+    }
+    appendBookmarks(index + 1);
+    bookmarkResults.scrollTop = scrollTop;
+    selectBookmark(index);
+  }
+
+  function appendBookmarks(minimum = 0) {
+    const start = bookmarkResults.childElementCount;
+    const text = bookmarkQuery.value.trim();
+    const rows = bookmarkMatches.slice(start,Math.max(start + 40,minimum)).map((item,i) => {
+      const tags = Core.previewTags(item.tags,text,2).map(tag => highlight(tag,text,true));
+      const details = [highlight(item.url.replace(/^https?:\/\//,''),text),highlight(item.folder,text),...tags];
+      return `<div class="site-info" role="option" id="bookmark-${start+i}" aria-selected="false" data-index="${start+i}" title="${esc(item.url)}">
+        ${siteIcon(item)}<span>${highlight(item.title || item.host,text)}<small>${details.join(' · ')}</small></span>
+        ${siteIndex(item) >= 0 ? `<em>${t('homeOnPage')}</em>` : ''}${icon('check',17)}
+      </div>`;
+    }).join('');
+    bookmarkResults.insertAdjacentHTML('beforeend',rows);
+  }
+
+  function selectBookmark(index) {
+    if (index < 0 || index >= bookmarkMatches.length) return;
+    bookmarkResults.children[bookmarkIndex]?.setAttribute('aria-selected','false');
+    bookmarkIndex = index;
+    if (index >= bookmarkResults.childElementCount) appendBookmarks();
+    const row = bookmarkResults.children[index];
+    row.setAttribute('aria-selected','true');
+    bookmarkQuery.setAttribute('aria-activedescendant',row.id);
+    row.scrollIntoView({block:'nearest',container:'nearest'});
+    const item = bookmarkMatches[index];
+    saveSite.disabled = false;
+    saveSite.textContent = siteIndex(item) >= 0 ?
+      t(item.star ? 'homeLocateSite' : 'addStar') : t(item.star ? 'homeAdd' : 'homeAddStar');
+    siteError.textContent = '';
+  }
+
+  siteSource.onclick = event => {
+    const button = event.target.closest('button');
+    if (button?.getAttribute('aria-pressed') === 'false') setSiteSource(button.dataset.source);
+  };
+  bookmarkQuery.oninput = event => { if (!event.isComposing) searchBookmarks(); };
+  bookmarkQuery.addEventListener('compositionend',() => searchBookmarks());
+  bookmarkQuery.onkeydown = event => {
+    if (event.isComposing || event.keyCode === 229 || !['ArrowDown','ArrowUp'].includes(event.key)) return;
+    event.preventDefault();
+    selectBookmark(bookmarkIndex + (event.key === 'ArrowDown' ? 1 : -1));
+  };
+  bookmarkResults.onclick = event => {
+    const row = event.target.closest('[role=option]');
+    if (!row) return;
+    selectBookmark(Number(row.dataset.index));
+    bookmarkQuery.focus({preventScroll:true});
+  };
+  bookmarkResults.onscroll = () => {
+    const {childElementCount,scrollTop,clientHeight,scrollHeight} = bookmarkResults;
+    if (childElementCount < bookmarkMatches.length && scrollTop + clientHeight >= scrollHeight - 100) appendBookmarks();
+  };
+  addSite.onclose = () => {
+    bookmarkMatches = [];
+    bookmarkResults.replaceChildren();
+  };
 
   sites.onclick = event => {
     if (suppressSiteClick && event.detail) return event.preventDefault();
@@ -915,32 +1038,40 @@
   addSite.querySelector('form').onsubmit = async event => {
     event.preventDefault();
     const fields = event.target.elements;
-    const url = fields.url.value.trim();
-    const error = addSite.querySelector('[role=alert]');
-    if (!Core.safeUrl(url)) {
-      error.textContent = t('invalidUrl');
+    const selected = bookmarkPicker.hidden ? null : bookmarkMatches[bookmarkIndex];
+    const url = selected ? selected.url : fields.url.value.trim();
+    if (!selected && !Core.safeUrl(url)) {
+      siteError.textContent = t('invalidUrl');
       return;
     }
-    const address = new URL(url).href;
-    const saved = items.find(item => item.url === address);
+    const address = selected ? url : new URL(url).href;
+    const saved = selected || items.find(item => item.url === address);
     if (editingSite && editingSite.url !== address && saved) {
-      error.textContent = t('homeDuplicateSite');
+      siteError.textContent = t('homeDuplicateSite');
+      return;
+    }
+    const adding = !editingSite && siteIndex(saved) < 0;
+    if (adding && shortcuts.length === siteCapacity && shortcuts.every(item => pinnedSites.includes(item))) {
+      siteError.textContent = t('homeAllPinned');
       return;
     }
     setBusy(event.submitter,true);
     try {
       if (saved && !editingSite) {
-        await Store.change(data => Store.patch(data,saved.id,{star:true}));
-        restoreUrl(address);
+        if (!saved.star) await Store.change(data => Store.patch(data,saved.id,{star:true}));
+        if (adding) {
+          options.siteOrder = [saved.id,...options.siteOrder.filter(id => byId.get(id)?.url !== address)];
+          restoreUrl(address);
+        }
       } else {
         const title = fields.title.value.trim() || Core.host(address);
         await Store.edit(editingSite,{title,url:address,parentId:editingSite?.parentId || library.folders[0].id},editingSite ? {} : {star:true});
       }
       if (!editingSite) page = 0;
       addSite.close();
-      await refresh({url:address,added:!editingSite});
+      await refresh({url:address,added:!editingSite && !saved});
     } catch (err) {
-      error.textContent = err.message;
+      siteError.textContent = err.message;
     } finally {
       setBusy(event.submitter,false);
     }

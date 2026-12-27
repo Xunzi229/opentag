@@ -310,7 +310,8 @@ const QuickSearch = (() => {
       const allowed = await chrome.runtime.sendMessage({type:'authorize-quick', token:event.data.token});
       if (!allowed) return;
       overlayPort = event.ports[0];
-      overlayPort.onmessage = () => show();
+      // 父页面打开弹窗时，嵌入页要到自己的首帧才可聚焦。
+      overlayPort.onmessage = () => requestAnimationFrame(show);
       overlayPort.postMessage('ready');
     });
   } else {
