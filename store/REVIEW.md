@@ -34,7 +34,8 @@ No. All executable code ships in the package. Online icons are decoded as PNG im
 - 网络记录 / 网站访问相关数据：读取书签网址和标题、各窗口标签页网址及当前窗口标签页标题（可选）、最近使用时间。AI 模式会外发书签标题与域名。未申请 `history` 权限不等于不处理网址。
 - 高清图标默认开启，首页、书签管理和快捷搜索（含网页内浮层）等共用本机缓存。自定义和内置图标直接使用。其他图标仅在可见时按需联网。支持同站判断时先查主域名，未达到 256 像素还可能查原始子域名。每个域名先查 [Icon Horse](https://icon.horse/privacy.html)，未达到 256 像素再查 [icon0](https://icon0.eu/legal/privacy-policy)。前者记录域名和 IP 地址，后者按 IP 地址限流。请求不含书签标题、网址路径、查询参数、搜索词、标签或 Cookie。
 - 本机按域名缓存最佳图标、分辨率和获取时间，7 天内复用。查不到图标时记录查询时间，5 分钟内避免重复请求，恢复联网后可提前重试。比较清晰度时取原图短边和下载图短边的较小值，相同时优先使用主域名图标。在「自定义首页 → 布局 → 图标」关闭「优先使用高清图标」，检查各处均停止联网查询图标且保留缓存。还原首页设置后应重新开启。
-- 用户活动：仅在本机统计通过 OpenTag 打开书签的时间和次数；不记录宿主网页键盘或鼠标活动。
+- 用户活动：仅在本机统计通过 OpenTag 打开书签的时间和次数。首页的「最近打开的书签」来自书签数据。扩展不读取浏览器历史记录，也不记录宿主网页键盘或鼠标活动。
+- 「保留搜索框内容」默认关闭。开启后，首页将当前输入保存在本机，下次打开时恢复。清空搜索框、关闭此选项或还原首页均会删除保存的文字。
 - 网站内容及用户提供的文本包括书签标题、目录、分类、提示词和收藏时的可选摘录。摘录默认在本机处理，预填可编辑的备注。仅在用户预览并逐次同意后才将摘录发给指定的 AI 服务。后台打标、历史书签批处理和导入均不读取网页或发送摘录。
 - 首页书签模式始终在本机搜索。网页、图片和视频搜索默认在提交时才将关键词发送给所选引擎。仅内置引擎支持联网建议，逐个授权后可在输入时收到文字。自定义引擎的名称和网址模板保存在本机，无需新增权限。仅提交时将编码后的关键词填入指定网址。引擎图标沿用全局高清图标设置。
 - 本地自学习使用其他书签的域名、目录、标题关键词、分类和标签。AI 语义体检每次单独征得同意，只提供标签名和使用次数。用户核对并勾选合并建议后才写入。
@@ -48,6 +49,8 @@ No. All executable code ships in the package. Online icons are decoded as PNG im
 
 在引擎菜单底部点击「管理搜索引擎」，添加网页搜索地址为 `https://example.org/?q=%s` 的测试引擎。选中它，确认未配置的图片和视频模式不可用。输入 `a&b` 时应无联网建议请求，提交后网址应包含 `q=a%26b`。在「自定义首页 → 搜索」删除测试引擎。
 
+若未绑定快捷键，点击首页左下角的「设置书签搜索快捷键」，在浏览器的 OpenTag 条目下为「快捷搜索书签」指定组合键。返回首页，确认引导已隐藏。
+
 在普通网页选中一段可见文字，按快捷键打开快捷搜索，点击「收藏当前页」。核对并修改预填备注，点击「本地推荐标签」。给两条测试书签分别添加「前端」和「frontend」，在「标签管理 → 标签体检」查看建议。勾选条目，核对影响数量，点击「合并所选标签」。
 
 在「设置 → AI 打标」选择 AI 模型，填 `http://127.0.0.1:8787/v1` 和 `opentag-demo`，不需要密钥。首次测试时先取消发送，确认无请求。若运行下述可选模拟服务，可确认后测试连接、手动打标和后台打标。常规请求共用域名授权。在收藏时选择「用 AI 推荐标签」，或在至少有两个可用标签时选择「AI 语义体检」，核对单次授权提示后取消。最后切回本地规则并保存。拒绝模型或标签页权限不影响核心功能。
@@ -56,7 +59,11 @@ No. All executable code ships in the package. Online icons are decoded as PNG im
 
 No sign-in, payment or API key is required for the core flow. To change languages, open 书签管理 (Bookmark Manager) from the search home page and go to Settings → General. Use a disposable browser profile. Save two bookmarks for https://example.org/ named 设计文档 and 设计参考. Wait about five seconds for local tagging. Click the extension icon and search bookmarks for sheji on the home page. By default, the shortcut opens the search home page and focuses the search field when the overlay is unavailable. Disable this option in Settings → Quick Search → Shortcut and verify that the shortcut leaves you on the same tab without opening another one. OpenTag leaves the default new tab page unchanged. Open 书签管理 (Bookmark Manager). In 重复书签 (Duplicates), select one test copy, delete it after confirmation and restore it from 回收站 (Trash). Do not test deletion on personal data.
 
+If no shortcut is assigned, click “Set bookmark search shortcut” at the bottom left of the home page. Assign a key combination to “快捷搜索书签” under OpenTag in the browser’s shortcut settings. Return to the home page and verify that the button disappears.
+
 In Web mode on the home page, select a built-in engine, type a test query and dismiss the prompt. Verify there are no suggestion requests. Use the gear icon to enable suggestions and grant access for the selected engine. Type to see suggestions. Turn them off or switch to Bookmarks and verify that typing no longer triggers suggestion requests.
+
+“Keep search text” is off by default. Enable it in Customize home → Search, enter test text in Bookmarks mode and reopen the home page. Verify that the text is restored from local storage. Clear the field and reopen the page to confirm that the text is gone.
 
 Choose “Manage search engines” at the bottom of the engine menu. Add a test engine with `https://example.org/?q=%s` as its only search URL. Select it and verify that Images and Videos are unavailable. Typing `a&b` should trigger no suggestion requests. Submit and check that the URL contains `q=a%26b`. Remove the test engine under Customize home → Search.
 

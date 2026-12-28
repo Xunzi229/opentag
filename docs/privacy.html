@@ -17,7 +17,7 @@
   <main class="wrap">
     <article id="zh" lang="zh-CN">
       <h1>隐私政策</h1>
-      <p>OpenTag · 智能书签管理　|　更新日期：2026 年 12 月 26 日</p>
+      <p>OpenTag · 智能书签管理　|　更新日期：2026 年 12 月 28 日</p>
       <p class="summary">默认使用本地规则。无需注册 OpenTag 账号。扩展没有开发者运营的书签服务器，不含广告或统计 SDK。只有你选择使用模型服务并授权后，才会向该服务发起 AI 请求。</p>
       <h2>1. 在浏览器中处理的数据</h2>
       <p>为展示、检索、查重及整理书签，扩展读取书签的标题、完整网址、文件夹、添加时间、可用的最近使用时间及站点图标。新增、编辑、移动或删除会修改浏览器书签，浏览器可按你的同步设置同步这些变化。</p>
@@ -38,7 +38,7 @@
         <li><strong>常规授权</strong>　拉取模型、测试连接、手动打标和开启后台 AI 共用域名授权。首次同意后，本机记录服务协议和主机名。相同协议和主机名下的常规请求即使端口或路径变化也不再询问。可在 AI 打标设置中点击「恢复域名授权询问」。如需停止后台处理，请另行关闭后台 AI。</li>
         <li><strong>拉取模型</strong>　仅在手动点击时请求模型列表，不发送提示词或书签。</li>
         <li><strong>测试连接</strong>　发送模型名称、提示词和固定示例，不发送真实书签。</li>
-        <li><strong>手动打标</strong>　发送模型名称、提示词、本次补充要求、批内序号、标题（最多 180 个字符）、域名及参考分类名称（可能包括前批建议）。预览后再决定是否写入。</li>
+        <li><strong>手动打标</strong>　发送模型名称、提示词、本次补充要求、批内序号、标题（最多 180 个字符）、域名及参考分类名称（可能包括前批建议）。预览后再决定是否写入。试用 AI 打标时，每次单独确认后发送所选范围内前 3 条书签的打标数据，不足 3 条时发送全部。</li>
         <li><strong>后台 AI</strong>　启用后，自动发送新增无标签书签的上述打标数据，不再逐条确认，结果直接写入。浏览器启动、同步或批量导入后也会核对新增项，只将有添加时间且不早于本次授权的新增项交给模型。关闭或改回本地模式可停止后续自动发送。</li>
         <li><strong>可选目录参考</strong>　另发直属文件夹名和本次范围内最多三个同目录参考标题，每项最多 80 个字符。</li>
         <li><strong>收藏时的页面摘录</strong>　使用 AI 推荐时，只有在你预览摘录并单独同意后，本次打标请求才会附带摘录。每次都需确认。</li>
@@ -57,7 +57,7 @@
     </article>
     <article id="en" lang="en">
       <h1>Privacy Policy</h1>
-      <p>OpenTag – Bookmark Manager · Updated December 26, 2026</p>
+      <p>OpenTag – Bookmark Manager · Updated December 28, 2026</p>
       <p class="summary">Local rules are the default. No OpenTag account is needed. The extension has no developer-operated bookmark server, advertising or analytics SDK. AI requests require your choice of provider and approval.</p>
       <h2>1. Data processed in the browser</h2>
       <p>To display, find, deduplicate and organize bookmarks, OpenTag reads titles, full URLs, folders, dates added, last-use times when available and site icons. Creating, editing, moving or deleting a bookmark changes the browser’s bookmarks and may sync through your browser’s own settings.</p>
@@ -78,7 +78,7 @@
         <li><strong>Routine consent</strong> covers fetching models, testing connections, tagging manually and enabling background AI. OpenTag remembers the protocol and hostname locally after approval. Future routine requests to the same protocol and hostname skip confirmation even if the port or path changes. Choose “Reset domain consent prompts” in AI Tagging settings to restore prompts. To stop background AI, turn it off separately.</li>
         <li>Fetching the <strong>model list</strong> on request sends no prompts or bookmarks.</li>
         <li>A <strong>connection test</strong> sends the model name, prompt and fixed examples. Real bookmarks are excluded.</li>
-        <li>For <strong>manual tagging</strong>, the service receives the model name, prompts, extra instructions, batch indices, titles (up to 180 characters), domains and category names, possibly including earlier suggestions. Review results before applying.</li>
+        <li>For <strong>manual tagging</strong>, the service receives the model name, prompts, extra instructions, batch indices, titles (up to 180 characters), domains and category names, possibly including earlier suggestions. Review results before applying. Each AI tagging trial requires separate approval and sends the same fields for up to the first three bookmarks in the selected scope.</li>
         <li>When enabled, <strong>background AI</strong> processes new untagged bookmarks using the same tagging fields without individual prompts. Checks at startup and after sync or bulk import only send new items with a recorded creation time at or after authorization. Results are applied automatically. Switch to local rules or turn it off to stop future transfers.</li>
         <li><strong>Optional folder context</strong> includes the immediate folder name and up to three sibling titles from the task, each limited to 80 characters.</li>
         <li>When you request AI suggestions while bookmarking, OpenTag includes the <strong>page excerpt</strong> only after you review it and approve that specific request. This requires separate approval every time.</li>

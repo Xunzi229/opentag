@@ -72,7 +72,7 @@ try {
             }
         }
     }
-    $screens = @('01-library','02-tagging','03-search','04-labels','05-duplicates') | ForEach-Object { "docs/images/$_.png" }
+    $screens = @('01-library','02-tagging','03-search','04-labels','05-duplicates','06-home') | ForEach-Object { "docs/images/$_.png" }
     foreach ($screen in $screens) { Check-Png $screen 1280 800 $true }
     Check-Png 'store/small-440x280.png' 440 280 $true
     Check-Png 'store/marquee-1400x560.png' 1400 560 $true

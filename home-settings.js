@@ -1,6 +1,6 @@
 const HomeSettings = (() => {
   const defaults = {
-    wall:'forest', shade:28, blur:0, shuffleOnLoad:false, shuffle:true,
+    wall:'dusk', shade:28, blur:0, shuffleOnLoad:false, shuffle:true,
     fontShadow:true, fontSize:14, fontColor:'#ffffff',
     clock:false, date:false, seconds:false, hour12:false, clockSize:100,
     links:true, stars:false, pinnedSites:[], hiddenSites:[], siteOrder:[], layout:'2x6', rows:3, columns:6, pageLimit:3, spacing:32, showAdd:true,
@@ -10,7 +10,8 @@ const HomeSettings = (() => {
     scale:100, panelScale:100, topSites:false, topBookmarks:false, topHistory:true, topAI:true, arrows:false,
     siteNewTab:false, searchNewTab:true, bookmarkNewTab:false, historyNewTab:false
   };
-  const options = {...defaults, ...JSON.parse(localStorage.getItem('home'))};
+  // 时钟设置隐藏期间，旧偏好也不再开启时钟。
+  const options = {...defaults, ...JSON.parse(localStorage.getItem('home')), clock:defaults.clock};
   const walls = {
     forest:['homeForest','assets/forest.webp'],
     sky:['homeSky','assets/sky.png'],
@@ -102,12 +103,6 @@ const HomeSettings = (() => {
             `<button data-color="${color}" style="background:${color}" aria-label="${color}" title="${color}"></button>`).join('')}
             <label title="${t('homeCustomColor')}"><input id="font-color" type="color" name="fontColor" aria-label="${t('homeCustomColor')}"></label>
           </div>`)}
-        ${group('homeClockTitle','clock-3',`
-          ${toggle('clock','homeClock')}
-          ${toggle('date','homeDate')}
-          ${toggle('seconds','homeSeconds')}
-          ${toggle('hour12','homeHour12')}
-          ${range('clockSize','homeClockSize',60,140)}`)}
       </section>
       <section role="tabpanel" id="layout" aria-labelledby="layout-tab" hidden>
         ${group('homeLayout','layout-grid',`

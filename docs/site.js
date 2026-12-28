@@ -38,9 +38,11 @@ if (screenImage && buttons.length) {
   const themeBtns = [...document.querySelectorAll('.qs-theme-btn')];
   if (!stage || !listEl) return;
 
-  const isMac = /Mac|iPhone|iPad|iPod/i.test(navigator.userAgentData?.platform || navigator.platform || navigator.userAgent);
-  const copyModLabel = isMac ? '⌘' : 'Alt+';
-  const isCopyMod = event => isMac ? event.metaKey : event.altKey;
+  const platform = navigator.userAgentData?.platform || navigator.platform || navigator.userAgent;
+  const isMac = /Mac|iPhone|iPad|iPod/i.test(platform);
+  const isWindows = /\bWin(?:dows|32|64)\b/i.test(platform);
+  const copyModLabel = isMac ? '⌘' : isWindows ? 'Alt+' : 'Ctrl+';
+  const isCopyMod = event => isMac ? event.metaKey : isWindows ? event.altKey : event.ctrlKey;
 
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
