@@ -2,7 +2,7 @@ const HomeSettings = (() => {
   const defaults = {
     wall:'forest', shade:28, blur:0, shuffleOnLoad:false, shuffle:true,
     fontShadow:true, fontSize:14, fontColor:'#ffffff',
-    clock:true, date:true, seconds:false, hour12:false, clockSize:100,
+    clock:false, date:false, seconds:false, hour12:false, clockSize:100,
     links:true, stars:false, pinnedSites:[], hiddenSites:[], siteOrder:[], layout:'2x6', rows:3, columns:6, pageLimit:3, spacing:32, showAdd:true,
     showNames:true, hdIcons:true, glassIcons:false, iconShadow:true, animation:false, iconRadius:50, iconOpacity:100, iconSize:60,
     engine:'google', engines:null, mode:'web', search:true, showModes:true, showSubmit:true, remember:false,
@@ -318,6 +318,7 @@ const HomeSettings = (() => {
       sections.scrollTop = scroll;
     }
     mountSections();
+    if (Store.native) ShortcutSettings.refresh();
     Store.watchInterface(syncInterface,translate);
     window.addEventListener('storage',event => {
       if (event.key !== 'home') return;

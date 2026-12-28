@@ -7,6 +7,7 @@ const ShortcutSettings = (() => {
   const settingsUrl = /Edg\//.test(navigator.userAgent) ? 'edge://extensions/shortcuts' : 'chrome://extensions/shortcuts';
   const trigger = $('#quick-trigger');
   const badge = $('#shortcut-warning');
+  const setup = $('#setup-shortcut');
   let shortcut = '';
   let warning = '';
   let currentTab = 'quick-tab-shortcut';
@@ -50,11 +51,13 @@ const ShortcutSettings = (() => {
   async function refreshShortcut() {
     let binding = suggested;
     let issue = '';
+    let unbound = false;
     if (Store.native) {
       try {
         const commands = await chrome.commands.getAll();
         binding = commands.find(entry => entry.name === command)?.shortcut || '';
-        if (!binding) issue = t('shortcutUnboundIssue');
+        unbound = !binding;
+        if (unbound) issue = t('shortcutUnboundIssue');
         else if (commands.some(entry => entry.name !== command && entry.shortcut === binding)) {
           issue = t('shortcutDuplicateIssue');
         } else if (/^(Ctrl|Command|⌘)\+?K$/i.test(binding)) {
@@ -65,6 +68,7 @@ const ShortcutSettings = (() => {
         issue = t('shortcutReadError');
       }
     }
+    if (setup) setup.hidden = !unbound;
     if (shortcut !== binding || warning !== issue) {
       if (trigger && issue && !modal.open) notify(t('shortcutCheckNotify'));
       shortcut = binding;
@@ -253,6 +257,12 @@ const ShortcutSettings = (() => {
     return true;
   }
 
+  async function editShortcut(report) {
+    testResult('');
+    try { await chrome.tabs.create({ url: settingsUrl }); }
+    catch { report(new Error(t('openShortcutUrlError', { url: settingsUrl }))); }
+  }
+
   function mount(signal,report) {
     refreshShortcut();
     const tabs = document.querySelectorAll('#quick-settings-tabs button');
@@ -338,11 +348,7 @@ const ShortcutSettings = (() => {
     };
     signal.addEventListener('abort', () => clearTimeout(opacitySaveTimer), { once:true });
     if (!Store.native) return;
-    $('#shortcut-edit').onclick = async () => {
-      testResult('');
-      try { await chrome.tabs.create({ url: settingsUrl }); }
-      catch { report(new Error(t('openShortcutUrlError', { url: settingsUrl }))); }
-    };
+    $('#shortcut-edit').onclick = () => editShortcut(report);
     $('#shortcut-test').onclick = () => {
       testResult(t(trigger ? 'testShortcutPrompt' : 'homeShortcutTest', { shortcut }));
       $('#shortcut-test').disabled = true;
@@ -356,8 +362,9 @@ const ShortcutSettings = (() => {
   }
 
   if (Store.native) {
+    if (setup) setup.onclick = () => editShortcut(err => { $('#status').textContent = err.message; });
     const refreshVisible = () => {
-      if (trigger || $('#preferences[open] #search-prefs:not([hidden])')) refreshShortcut();
+      if (trigger || $('#home-quick-binding')) refreshShortcut();
     };
     window.addEventListener('focus', refreshVisible);
     chrome.tabs.getCurrent().then(current => {

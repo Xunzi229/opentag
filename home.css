@@ -78,8 +78,16 @@ button.glass:hover { background-color: #13223875; border-color: #ffffff69; }
   font-size: 13px; font-weight: 500; text-align: center; text-wrap: balance; color: var(--ink); background: var(--panel);
   box-shadow: var(--elevation); pointer-events: none;
 }
+#setup-shortcut {
+  position: absolute; bottom: 26px; left: clamp(18px,3vw,56px); width: auto; max-width: calc(100% - 96px);
+  gap: 8px; padding: 0 15px; font-size: 14px; line-height: 1.2; font-weight: 500; text-wrap: balance; background-color: #101f3680;
+}
+#setup-shortcut:hover { background-color: #101f36ad; }
+#setup-shortcut [data-icon=external-link] svg { width: 14px; }
+body:has(#setup-shortcut:not([hidden])) main { padding-bottom: 90px; }
 #shuffle { position: fixed; bottom: 26px; right: clamp(18px,3vw,56px); }
 @media (max-width: 1160px) {
+  #setup-shortcut { bottom: 16px; }
   #shuffle { position: absolute; bottom: 16px; }
   main:has(#pager[hidden]) { padding-bottom: 76px; }
 }
